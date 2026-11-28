@@ -60,19 +60,23 @@ class Settings(BaseSettings):
 
     @property
     def tarot_price_1(self) -> int:
-        return self.PRICE_TAROT_1 or self.TAROT_PRICE_1 or 1
+        # Тимчасово фіксовано на 1 Star для тестування
+        return 1
 
     @property
     def tarot_price_3(self) -> int:
-        return self.PRICE_TAROT_3 or self.TAROT_PRICE_3 or 1
+        # Тимчасово фіксовано на 1 Star для тестування
+        return 1
 
     @property
     def arcana_love_price(self) -> int:
-        return self.PRICE_ARCANA_LOVE or self.ARCANA_LOVE_PRICE or 1
+        # Тимчасово фіксовано на 1 Star для тестування
+        return 1
 
     @property
     def compat_price(self) -> int:
-        return self.PRICE_COMPAT or self.PRICE_COMPAT_STARS or 1
+        # Тимчасово фіксовано на 1 Star для тестування
+        return 1
 
     model_config = SettingsConfigDict(
         env_file=".env",
