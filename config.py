@@ -22,10 +22,10 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: float = 30.0
 
     # Ціни в Telegram Stars (XTR)
-    PRICE_TAROT_1: int = 35
-    PRICE_TAROT_3: int = 90
-    PRICE_ARCANA_LOVE: int = 35
-    PRICE_COMPAT: int = 25
+    PRICE_TAROT_1: int = 1
+    PRICE_TAROT_3: int = 1
+    PRICE_ARCANA_LOVE: int = 1
+    PRICE_COMPAT: int = 1
 
     # Аліаси для зворотної сумісності (якщо передані зі старими назвами)
     TAROT_PRICE_1: Optional[int] = None
@@ -60,19 +60,19 @@ class Settings(BaseSettings):
 
     @property
     def tarot_price_1(self) -> int:
-        return self.PRICE_TAROT_1 or self.TAROT_PRICE_1 or 35
+        return self.PRICE_TAROT_1 or self.TAROT_PRICE_1 or 1
 
     @property
     def tarot_price_3(self) -> int:
-        return self.PRICE_TAROT_3 or self.TAROT_PRICE_3 or 90
+        return self.PRICE_TAROT_3 or self.TAROT_PRICE_3 or 1
 
     @property
     def arcana_love_price(self) -> int:
-        return self.PRICE_ARCANA_LOVE or self.ARCANA_LOVE_PRICE or 35
+        return self.PRICE_ARCANA_LOVE or self.ARCANA_LOVE_PRICE or 1
 
     @property
     def compat_price(self) -> int:
-        return self.PRICE_COMPAT or self.PRICE_COMPAT_STARS or 25
+        return self.PRICE_COMPAT or self.PRICE_COMPAT_STARS or 1
 
     model_config = SettingsConfigDict(
         env_file=".env",
