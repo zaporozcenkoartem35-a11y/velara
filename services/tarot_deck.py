@@ -19,6 +19,18 @@ class DrawnCard:
     image_path: Optional[str] = None
 
     @property
+    def name_ukr(self) -> str:
+        return self.name_ua
+
+    @property
+    def meaning_upright(self) -> str:
+        return self.keywords
+
+    @property
+    def meaning_reversed(self) -> str:
+        return self.keywords
+
+    @property
     def display_name(self) -> str:
         state = " (перевернута)" if self.is_reversed else ""
         return f"{self.name_ua}{state}"

@@ -200,8 +200,10 @@ class LLMService:
     async def generate_tarot_reading(self, situation: str, cards: List[DrawnCard], user_id: int) -> str:
         cards_str_list = []
         for i, c in enumerate(cards, start=1):
+            name = getattr(c, "name_ua", getattr(c, "name_ukr", "Карта"))
             pos = "перевернуте" if c.is_reversed else "пряме"
-            cards_str_list.append(f"{i}. {c.name_ukr} ({pos} положення) — {c.meaning_upright if not c.is_reversed else c.meaning_reversed}")
+            keywords = getattr(c, "keywords", "")
+            cards_str_list.append(f"{i}. {name} ({pos} положення) — {keywords}")
         cards_str = "\n".join(cards_str_list)
 
         user_prompt = build_tarot_user_prompt(situation, cards_str)
