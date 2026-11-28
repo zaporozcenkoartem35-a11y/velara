@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     # LLM Provider (OpenAI, OpenRouter, Gemini, Groq, Claude)
     LLM_API_KEY: str = ""
     LLM_BASE_URL: str = "https://api.openai.com/v1"
-    LLM_MODEL: str = "gpt-4o-mini"
+    LLM_MODEL: str = "gpt-6.1-terra"
     LLM_TEMPERATURE: float = 0.72
     LLM_MAX_TOKENS: int = 700
     LLM_TIMEOUT_SECONDS: float = 30.0

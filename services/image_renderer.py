@@ -268,7 +268,8 @@ def render_compatibility(
     card_x = (width - card_w) // 2
     card_y = 105
 
-    union_cid = f"major_{result_num}"
+    major_idx = 0 if result_num in (0, 22) else result_num
+    union_cid = f"major_{major_idx}"
     c_img = _load_card_image(union_cid, card_w, card_h, is_reversed=False)
     _paste_card_with_frame(im, c_img, card_x, card_y, card_w, card_h, border_color=BORDER_GOLD)
 
@@ -360,7 +361,8 @@ def render_personal_arcana(
     card_x = (width - card_w) // 2
     card_y = 180
 
-    cid = f"major_{arc_num}"
+    major_idx = 0 if arc_num in (0, 22) else arc_num
+    cid = f"major_{major_idx}"
     c_img = _load_card_image(cid, card_w, card_h, is_reversed=False)
     _paste_card_with_frame(im, c_img, card_x, card_y, card_w, card_h, border_color=BORDER_GOLD)
 
