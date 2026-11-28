@@ -30,6 +30,11 @@ class User:
     def total_compat_credits(self) -> int:
         return (self.free_compat_credits or 0) + (self.paid_compat_credits or 0)
 
+    @property
+    def has_free_trial(self) -> bool:
+        """Чи доступна ще спільна безкоштовна спроба (Таро або Сумісність)."""
+        return (self.free_tarot_credits or 0) > 0 or (self.free_compat_credits or 0) > 0
+
 
 @dataclass
 class Payment:

@@ -113,11 +113,12 @@ async def handle_start(message: Message, bot: Bot, state: FSMContext, command: C
         return
 
     # 3. Повторний запуск (мова і стать вже заповнені) — відкриваємо головне меню
-    welcome_text = t("welcome", lang, gender=db_user.gender)
+    has_free = db_user.has_free_trial if db_user else False
+    welcome_text = t("welcome", lang, gender=db_user.gender, has_free=has_free)
 
     await message.answer(
         text=welcome_text,
-        reply_markup=get_main_reply_keyboard(lang),
+        reply_markup=get_main_reply_keyboard(lang, has_free_trial=has_free),
         parse_mode="HTML"
     )
 
@@ -146,7 +147,9 @@ async def handle_onboarding_gender(callback: CallbackQuery):
     await UserRepository.set_user_gender(user_id, chosen_gender)
 
     lang = await UserRepository.get_user_language(user_id)
-    welcome_text = t("welcome", lang, gender=chosen_gender)
+    db_u = await UserRepository.get_user(user_id)
+    has_free = db_u.has_free_trial if db_u else True
+    welcome_text = t("welcome", lang, gender=chosen_gender, has_free=has_free)
 
     if callback.message:
         try:
@@ -156,7 +159,7 @@ async def handle_onboarding_gender(callback: CallbackQuery):
 
     await callback.message.answer(
         text=welcome_text,
-        reply_markup=get_main_reply_keyboard(lang),
+        reply_markup=get_main_reply_keyboard(lang, has_free_trial=has_free),
         parse_mode="HTML"
     )
     await callback.answer()
@@ -209,7 +212,7 @@ async def handle_change_gender(callback: CallbackQuery, bot: Bot, state: FSMCont
 
 # --- Перемикання мови: /lang або кнопка 🌐 UA / RU ---
 @router.message(Command("lang"))
-@router.message(F.text == "🌐 UA / RU")
+@router.message(F.text.startswith("🌐 UA / RU"))
 async def handle_language_toggle(message: Message, state: FSMContext):
     await state.clear()
     user_id = message.from_user.id
@@ -217,16 +220,18 @@ async def handle_language_toggle(message: Message, state: FSMContext):
     new_lang = "ru" if current_lang == "uk" else "uk"
     await UserRepository.update_user_language(user_id, new_lang)
 
+    db_u = await UserRepository.get_user(user_id)
+    has_free = db_u.has_free_trial if db_u else False
     switch_text = t("lang_switched", new_lang)
     await message.answer(
         text=switch_text,
-        reply_markup=get_main_reply_keyboard(new_lang),
+        reply_markup=get_main_reply_keyboard(new_lang, has_free_trial=has_free),
         parse_mode="HTML"
     )
 
 
 # --- Профіль: Reply button або Inline ---
-@router.message(F.text.in_(["👤 Профіль", "👤 Профиль"]))
+@router.message(F.text.startswith("👤 Профіль") | F.text.startswith("👤 Профиль"))
 @router.callback_query(F.data == "btn_profile")
 async def handle_profile(event: Message or CallbackQuery, bot: Bot, state: FSMContext):
     await state.clear()
@@ -250,21 +255,21 @@ async def handle_profile(event: Message or CallbackQuery, bot: Bot, state: FSMCo
         lang_display = "Українська 🇺🇦"
         friends_label = "подруг" if gender != "male" else "друзів"
         gender_display = "Жінка 👩" if gender == "female" else ("Чоловік 👨" if gender == "male" else "Не вказано ✦")
+        trial_status = "🎁 <b>Вітальний бонус:</b> Доступна 1 спроба на вибір (Таро або Сумісність)" if db_user.has_free_trial else "🎁 <b>Вітальний бонус:</b> Використано"
+        balance_status = f"⭐ <b>Придбаний баланс:</b> {db_user.paid_tarot_credits} Таро | {db_user.paid_compat_credits} Сумісність"
     else:
         lang_display = "Русский 🇷🇺"
         friends_label = "подруг" if gender != "male" else "друзей"
         gender_display = "Женщина 👩" if gender == "female" else ("Мужчина 👨" if gender == "male" else "Не указано ✦")
+        trial_status = "🎁 <b>Приветственный бонус:</b> Доступна 1 попытка на выбор (Таро или Совместимость)" if db_user.has_free_trial else "🎁 <b>Приветственный бонус:</b> Использован"
+        balance_status = f"⭐ <b>Купленный баланс:</b> {db_user.paid_tarot_credits} Таро | {db_user.paid_compat_credits} Совместимость"
 
     text = t(
         "profile_text",
         lang,
         gender=gender,
-        tarot_total=db_user.total_tarot_credits,
-        tarot_free=db_user.free_tarot_credits,
-        tarot_paid=db_user.paid_tarot_credits,
-        compat_total=db_user.total_compat_credits,
-        compat_free=db_user.free_compat_credits,
-        compat_paid=db_user.paid_compat_credits,
+        trial_status=trial_status,
+        balance_status=balance_status,
         invited_count=ref_info["invited_count"],
         friends_label=friends_label,
         lang_display=lang_display,
@@ -287,6 +292,8 @@ async def handle_back_to_menu(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     user_id = callback.from_user.id
     lang = await UserRepository.get_user_language(user_id)
+    db_u = await UserRepository.get_user(user_id)
+    has_free = db_u.has_free_trial if db_u else False
     menu_text = "🕯 <b>Простір Velara</b>\n\nОбери потрібний напрямок у меню нижче 👇" if lang == "uk" else "🕯 <b>Пространство Velara</b>\n\nВыбери нужный раздел в меню ниже 👇"
 
     if callback.message:
@@ -296,7 +303,7 @@ async def handle_back_to_menu(callback: CallbackQuery, state: FSMContext):
             pass
         await callback.message.answer(
             text=menu_text,
-            reply_markup=get_main_reply_keyboard(lang),
+            reply_markup=get_main_reply_keyboard(lang, has_free_trial=has_free),
             parse_mode="HTML"
         )
     await callback.answer()

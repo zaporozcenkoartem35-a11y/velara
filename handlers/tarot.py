@@ -39,7 +39,7 @@ class TarotStates(StatesGroup):
 
 
 # --- Вхід у сценарій Таро (Reply button або Callback) ---
-@router.message(F.text.in_(["🌙 Таро", "🌙 Розклад Таро", "🌙 Расклад Таро"]))
+@router.message(F.text.startswith("🌙 Таро") | F.text.in_(["🌙 Розклад Таро", "🌙 Расклад Таро"]))
 @router.callback_query(F.data == "btn_tarot")
 async def start_tarot_flow(event: Message or CallbackQuery, state: FSMContext, bot: Bot):
     await state.clear()
@@ -62,6 +62,21 @@ async def start_tarot_flow(event: Message or CallbackQuery, state: FSMContext, b
 
     await state.set_state(TarotStates.waiting_situation)
     prompt_text = t("tarot_prompt", lang)
+    if db_user and db_user.free_tarot_credits > 0:
+        badge = (
+            "🎁 <i>Доступна 1 безкоштовна спроба на вибір (Таро або Сумісність)</i>\n\n"
+            if lang == "uk" else
+            "🎁 <i>Доступна 1 бесплатная попытка на выбор (Таро или Совместимость)</i>\n\n"
+        )
+        prompt_text = f"{badge}{prompt_text}"
+    elif db_user and db_user.paid_tarot_credits > 0:
+        badge = (
+            f"⭐ <i>Доступно розкладів на балансі: {db_user.paid_tarot_credits}</i>\n\n"
+            if lang == "uk" else
+            f"⭐ <i>Доступно раскладов на балансе: {db_user.paid_tarot_credits}</i>\n\n"
+        )
+        prompt_text = f"{badge}{prompt_text}"
+
     kb = get_cancel_keyboard(lang)
 
     if isinstance(event, CallbackQuery):

@@ -13,17 +13,20 @@ from aiogram.types import (
 from locales import t, COMPAT_SPHERES
 
 
-def get_main_reply_keyboard(lang: str = "uk") -> ReplyKeyboardMarkup:
+def get_main_reply_keyboard(lang: str = "uk", has_free_trial: bool = False) -> ReplyKeyboardMarkup:
     """
     Постійне нижнє меню (is_persistent=True, resize_keyboard=True):
-    Ряд 1: 🌙 Таро | ✨ Сумісність (✨ Совместимость)
+    Ряд 1: 🌙 Таро | ✨ Сумісність (з пометкою 🎁 якщо доступна безкоштовна спроба)
     Ряд 2: ✦ Мій Аркан (✦ Мой Аркан) | 👤 Профіль (👤 Профиль)
     Ряд 3: 🌐 UA / RU
     """
+    tarot_txt = f"{t('menu_tarot', lang)} 🎁" if has_free_trial else t("menu_tarot", lang)
+    compat_txt = f"{t('menu_compat', lang)} 🎁" if has_free_trial else t("menu_compat", lang)
+
     keyboard = [
         [
-            KeyboardButton(text=t("menu_tarot", lang)),
-            KeyboardButton(text=t("menu_compat", lang))
+            KeyboardButton(text=tarot_txt),
+            KeyboardButton(text=compat_txt)
         ],
         [
             KeyboardButton(text=t("menu_arcana", lang)),

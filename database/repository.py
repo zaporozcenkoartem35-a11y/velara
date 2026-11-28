@@ -203,7 +203,7 @@ class UserRepository:
         paid_c = row.get("paid_tarot_credits", 0)
 
         if free_c > 0:
-            # Витрачено спільний вітальний безкоштовний кредит — обнуляємо і Таро, і Сумісність
+            # Витрачено спільний вітальний безкоштовний кредит — обнуляємо спільний пул
             await db.execute(
                 "UPDATE users SET free_tarot_credits = 0, free_compat_credits = 0 WHERE user_id = ?",
                 user_id
@@ -223,7 +223,7 @@ class UserRepository:
     async def deduct_compat_credit(cls, user_id: int) -> bool:
         """Списує 1 кредит перевірки сумісності (спочатку безкоштовний, потім платний)."""
         row = await db.fetch_one(
-            "SELECT free_compat_credits, paid_compat_credits FROM users WHERE user_id = ?",
+            "SELECT free_compat_credits, paid_compat_credits, free_tarot_credits FROM users WHERE user_id = ?",
             user_id
         )
         if not row:
@@ -233,7 +233,7 @@ class UserRepository:
         paid_c = row.get("paid_compat_credits", 0)
 
         if free_c > 0:
-            # Витрачено спільний вітальний безкоштовний кредит — обнуляємо і Сумісність, і Таро
+            # Витрачено спільний вітальний безкоштовний кредит — обнуляємо спільний пул
             await db.execute(
                 "UPDATE users SET free_compat_credits = 0, free_tarot_credits = 0 WHERE user_id = ?",
                 user_id
@@ -565,8 +565,16 @@ class UserRepository:
         since_24h = (datetime.utcnow() - timedelta(days=1)).isoformat()
         active_24h = await db.fetch_val("SELECT COUNT(*) FROM users WHERE last_seen >= ?", since_24h) or 0
 
+        first_action_users = await db.fetch_val(
+            "SELECT COUNT(DISTINCT user_id) FROM events WHERE event_name IN ('tarot_completed', 'compat_completed')"
+        ) or 0
+
         tarot_done_users = await db.fetch_val(
             "SELECT COUNT(DISTINCT user_id) FROM events WHERE event_name = 'tarot_completed'"
+        ) or 0
+
+        compat_done_users = await db.fetch_val(
+            "SELECT COUNT(DISTINCT user_id) FROM events WHERE event_name = 'compat_completed'"
         ) or 0
 
         paywall_users = await db.fetch_val(
@@ -587,7 +595,9 @@ class UserRepository:
             "total_users": total_users,
             "new_today": new_today,
             "active_24h": active_24h,
+            "first_action_users": first_action_users,
             "tarot_done_users": tarot_done_users,
+            "compat_done_users": compat_done_users,
             "paywall_users": paywall_users,
             "clicked_pay_users": clicked_pay_users,
             "payments_count": payments_count,
@@ -601,7 +611,9 @@ class UserRepository:
             SELECT 
                 COALESCE(u.utm_source, 'direct') as utm_source,
                 COUNT(DISTINCT u.user_id) as total_starts,
+                COUNT(DISTINCT CASE WHEN e.event_name IN ('tarot_completed', 'compat_completed') THEN u.user_id END) as first_action_done,
                 COUNT(DISTINCT CASE WHEN e.event_name = 'tarot_completed' THEN u.user_id END) as tarot_completed,
+                COUNT(DISTINCT CASE WHEN e.event_name = 'compat_completed' THEN u.user_id END) as compat_completed,
                 COUNT(DISTINCT CASE WHEN e.event_name LIKE 'paywall%' THEN u.user_id END) as saw_paywall,
                 COUNT(DISTINCT CASE WHEN e.event_name = 'clicked_pay' THEN u.user_id END) as clicked_pay,
                 COALESCE(MAX(pay_agg.paying_users), 0) as paying_users,

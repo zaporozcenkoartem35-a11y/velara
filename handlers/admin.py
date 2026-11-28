@@ -50,14 +50,17 @@ async def handle_admin_dashboard(message: Message):
     llm_stats = await UserRepository.get_llm_usage_stats()
 
     total = metrics["total_users"]
+    first_action = metrics.get("first_action_users", 0)
     tarot_done = metrics["tarot_done_users"]
+    compat_done = metrics.get("compat_done_users", 0)
     paywall = metrics["paywall_users"]
     clicked_pay = metrics["clicked_pay_users"]
     payments = metrics["payments_count"]
     stars = metrics["total_stars"]
 
     # Конверсії
-    cr_tarot = round(tarot_done / total * 100, 1) if total > 0 else 0
+    cr_action = round(first_action / total * 100, 1) if total > 0 else 0
+    cr_paywall = round(paywall / first_action * 100, 1) if first_action > 0 else 0
     cr_pay = round(payments / total * 100, 1) if total > 0 else 0
 
     t24 = llm_stats["tokens_24h"]
@@ -69,10 +72,12 @@ async def handle_admin_dashboard(message: Message):
         f"👥 Всього користувачів: <b>{total}</b>\n"
         f"⚡ Нових за сьогодні: <b>{metrics['new_today']}</b>\n"
         f"🕒 Активних за 24г: <b>{metrics['active_24h']}</b>\n\n"
-        f"🌙 Пройшли 1-й розклад: <b>{tarot_done}</b> ({cr_tarot}% від старту)\n"
-        f"🚧 Побачили пейвол: <b>{paywall}</b>\n"
-        f"🎯 Натиснули «Оплатити»: <b>{clicked_pay}</b>\n"
-        f"⭐ Оплат Stars: <b>{payments}</b> (Всього: <b>{stars} ⭐</b> | CR: <b>{cr_pay}%</b>)\n"
+        f"🎯 <b>1-ша безкоштовна дія:</b> <b>{first_action}</b> ({cr_action}% від старту)\n"
+        f"   • Розкладів Таро: <b>{tarot_done}</b>\n"
+        f"   • Сумісності: <b>{compat_done}</b>\n"
+        f"🚧 <b>Побачили пейвол:</b> <b>{paywall}</b> ({cr_paywall}% від дії)\n"
+        f"🎯 <b>Натиснули «Оплатити»:</b> <b>{clicked_pay}</b>\n"
+        f"⭐ <b>Оплат Stars:</b> <b>{payments}</b> (Всього: <b>{stars} ⭐</b> | CR: <b>{cr_pay}%</b>)\n"
         "━━━━━━━━━━━━━━━━━━━━━\n"
         "🤖 <b>ВИТРАТИ ТОКЕНІВ LLM:</b>\n"
         f"• <b>24 години:</b> In: {t24['prompt']:,} | Out: {t24['completion']:,} | Разом: {t24['total']:,} ({t24['requests']} зап.)\n"
@@ -86,7 +91,9 @@ async def handle_admin_dashboard(message: Message):
         src = item.get("utm_source") or "direct"
         starts = item.get("total_starts", 0)
         paying = item.get("paying_users", 0)
+        first_act = item.get("first_action_done", 0)
         t_done = item.get("tarot_completed", 0)
+        c_done = item.get("compat_completed", 0)
         c_pay = item.get("clicked_pay", 0)
         p_cnt = item.get("payments_count", 0)
         p_stars = item.get("total_stars", 0)
@@ -94,8 +101,8 @@ async def handle_admin_dashboard(message: Message):
         cr = round(paying / starts * 100, 1) if starts > 0 else 0
         utm_lines.append(
             f"• <code>{html.escape(src)}</code>:\n"
-            f"   👥 Нових користувачів: <b>{starts}</b> | 💳 Оплатили: <b>{paying}</b> ({p_stars} ⭐) [CR: <b>{cr}%</b>]\n"
-            f"   <i>(Воронка: Розклад: {t_done} ➔ Клік на оплату: {c_pay} ➔ Транзакцій: {p_cnt})</i>"
+            f"   👥 Нових: <b>{starts}</b> | 💳 Оплатили: <b>{paying}</b> ({p_stars} ⭐) [CR: <b>{cr}%</b>]\n"
+            f"   <i>(Воронка: Безкоштовна дія: {first_act} [Таро: {t_done}, Сумісність: {c_done}] ➔ Клік на оплату: {c_pay} ➔ Транзакцій: {p_cnt})</i>"
         )
 
     if not utm_lines:

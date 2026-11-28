@@ -133,8 +133,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
             "Я твій провідник у мові Таро та психології стосунків. "
             "Тут немає туманних передбачень — лише прямі, точні відповіді про суть ситуації, мотиви людей і твої наступні кроки.\n\n"
             "✦ <b>Тобі доступно:</b>\n"
-            "• 1 безкоштовний розклад Таро або розбір сумісності на вибір\n"
-            "• Твій персональний Аркан долі\n\n"
+            "{free_trial_block}"
+            "• Твій персональний Аркан долі (без обмежень)\n\n"
             "Обери розділ у меню нижче 👇"
         ),
         "ru": (
@@ -142,8 +142,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
             "Я твой проводник в языке Таро и психологии отношений. "
             "Здесь нет туманных гаданий — только прямые, точные ответы о сути ситуации, мотивах людей и твоих следующих шагах.\n\n"
             "✦ <b>Тебе доступно:</b>\n"
-            "• 1 бесплатный расклад Таро или разбор совместимости на выбор\n"
-            "• Твой персональный Аркан судьбы\n\n"
+            "{free_trial_block}"
+            "• Твой персональный Аркан судьбы (без ограничений)\n\n"
             "Выбери раздел в меню ниже 👇"
         )
     },
@@ -322,8 +322,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
     "profile_text": {
         "uk": (
             "👤 <b>Твій особистий простір</b>\n\n"
-            "🌙 <b>Баланс Таро:</b> {tarot_total} (вільних: {tarot_free}, придбаних: {tarot_paid})\n"
-            "✨ <b>Баланс сумісності:</b> {compat_total} (вільних: {compat_free}, придбаних: {compat_paid})\n"
+            "{trial_status}\n"
+            "{balance_status}\n"
             "👥 <b>Запрошено {friends_label}:</b> {invited_count}\n"
             "🌐 <b>Мова:</b> {lang_display}\n"
             "👤 <b>Звернення:</b> {gender_display}\n\n"
@@ -334,8 +334,8 @@ TEXTS: Dict[str, Dict[str, str]] = {
         ),
         "ru": (
             "👤 <b>Твой личный кабинет</b>\n\n"
-            "🌙 <b>Баланс Таро:</b> {tarot_total} (свободных: {tarot_free}, купленных: {tarot_paid})\n"
-            "✨ <b>Баланс совместимости:</b> {compat_total} (свободных: {compat_free}, купленных: {compat_paid})\n"
+            "{trial_status}\n"
+            "{balance_status}\n"
             "👥 <b>Приглашено {friends_label}:</b> {invited_count}\n"
             "🌐 <b>Язык:</b> {lang_display}\n"
             "👤 <b>Обращение:</b> {gender_display}\n\n"
@@ -377,6 +377,20 @@ def t(key: str, lang: str = "uk", gender: Optional[str] = None, **kwargs) -> str
         res = val.get(g_key, val.get("female", str(val)))
     else:
         res = val
+
+    if "has_free" in kwargs:
+        has_free = bool(kwargs.pop("has_free"))
+        if curr_lang == "uk":
+            block = "• 🎁 <b>1 безкоштовна спроба на вибір:</b> розклад Таро або розбір сумісності\n" if has_free else "• 🌙 Нові розклади Таро та перевірка сумісності за Stars ⭐\n"
+        else:
+            block = "• 🎁 <b>1 бесплатная попытка на выбор:</b> расклад Таро или разбор совместимости\n" if has_free else "• 🌙 Новые расклады Таро и проверка совместимости за Stars ⭐\n"
+        kwargs.setdefault("free_trial_block", block)
+    else:
+        if curr_lang == "uk":
+            def_block = "• 1 безкоштовний розклад Таро або розбір сумісності на вибір\n"
+        else:
+            def_block = "• 1 бесплатный расклад Таро или разбор совместимости на выбор\n"
+        kwargs.setdefault("free_trial_block", def_block)
 
     if kwargs:
         try:

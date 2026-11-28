@@ -80,7 +80,7 @@ def parse_name_and_date(text: str, default_name: str = "Ти") -> tuple[str, str
 
 
 # --- Вхід у сценарій сумісності (Reply button або Callback) ---
-@router.message(F.text.in_(["✨ Сумісність", "✨ Совместимость", "✨ Сумісність за Арканами", "✨ Совместимость по Арканам"]))
+@router.message(F.text.startswith("✨ Сумісність") | F.text.startswith("✨ Совместимость"))
 @router.callback_query(F.data == "btn_compatibility")
 async def start_compatibility(event: Message or CallbackQuery, state: FSMContext, bot: Bot):
     await state.clear()
@@ -102,6 +102,21 @@ async def start_compatibility(event: Message or CallbackQuery, state: FSMContext
             await event.answer(text=paywall_text, reply_markup=kb, parse_mode="HTML")
         return
 
+    # Формуємо бейдж вітального або придбаного кредиту
+    trial_badge = ""
+    if db_user and db_user.free_compat_credits > 0:
+        trial_badge = (
+            "🎁 <i>Доступна 1 безкоштовна спроба на вибір (Сумісність або Таро)</i>\n\n"
+            if lang == "uk" else
+            "🎁 <i>Доступна 1 бесплатная попытка на выбор (Совместимость или Таро)</i>\n\n"
+        )
+    elif db_user and db_user.paid_compat_credits > 0:
+        trial_badge = (
+            f"⭐ <i>Доступно перевірок на балансі: {db_user.paid_compat_credits}</i>\n\n"
+            if lang == "uk" else
+            f"⭐ <i>Доступно проверок на балансе: {db_user.paid_compat_credits}</i>\n\n"
+        )
+
     # 2. Якщо дата збережена в базі
     if db_user and db_user.birth_date:
         saved_date = db_user.birth_date
@@ -115,7 +130,7 @@ async def start_compatibility(event: Message or CallbackQuery, state: FSMContext
                 [InlineKeyboardButton(text=menu_btn, callback_data="back_to_menu")]
             ]
         )
-        saved_text = t("compat_saved_date", lang, date=saved_date)
+        saved_text = f"{trial_badge}{t('compat_saved_date', lang, date=saved_date)}"
         if isinstance(event, CallbackQuery):
             if event.message:
                 await event.message.edit_text(text=saved_text, reply_markup=kb, parse_mode="HTML")
@@ -126,7 +141,7 @@ async def start_compatibility(event: Message or CallbackQuery, state: FSMContext
 
     # 3. Якщо дати немає — запитуємо
     await state.set_state(CompatStates.waiting_user_data)
-    prompt_text = t("compat_intro", lang)
+    prompt_text = f"{trial_badge}{t('compat_intro', lang)}"
     kb = get_cancel_keyboard(lang)
 
     if isinstance(event, CallbackQuery):
