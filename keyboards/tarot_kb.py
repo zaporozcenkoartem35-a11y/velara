@@ -33,12 +33,15 @@ def get_interactive_card_grid(selected_indices: List[int], lang: str = "uk") -> 
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-def get_tarot_paywall_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
+def get_tarot_paywall_keyboard(lang: str = "uk", gender: Optional[str] = None) -> InlineKeyboardMarkup:
     unit_1 = "Star" if settings.tarot_price_1 == 1 else "Stars"
     unit_3 = "Star" if settings.tarot_price_3 == 1 else "Stars"
     stars_1 = f"⭐ 1 розклад — {settings.tarot_price_1} {unit_1}" if lang == "uk" else f"⭐ 1 расклад — {settings.tarot_price_1} {unit_1}"
     stars_3 = f"⭐ 3 розклади — {settings.tarot_price_3} {unit_3}" if lang == "uk" else f"⭐ 3 расклада — {settings.tarot_price_3} {unit_3}"
-    invite_btn = "🎁 Отримати безкоштовно за подругу" if lang == "uk" else "🎁 Получить бесплатно за подругу"
+    if lang == "uk":
+        invite_btn = "🎁 Отримати безкоштовно за друга" if gender == "male" else "🎁 Отримати безкоштовно за подругу"
+    else:
+        invite_btn = "🎁 Получить бесплатно за друга" if gender == "male" else "🎁 Получить бесплатно за подругу"
     menu_btn = t("btn_back", lang)
 
     keyboard = [
@@ -50,10 +53,13 @@ def get_tarot_paywall_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
-def get_compat_paywall_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
+def get_compat_paywall_keyboard(lang: str = "uk", gender: Optional[str] = None) -> InlineKeyboardMarkup:
     unit_c = "Star" if settings.compat_price == 1 else "Stars"
     stars_btn = f"⭐ Перевірка сумісності — {settings.compat_price} {unit_c}" if lang == "uk" else f"⭐ Проверка совместимости — {settings.compat_price} {unit_c}"
-    invite_btn = "🎁 Запросити подругу (+1 перевірка)" if lang == "uk" else "🎁 Пригласить подругу (+1 проверка)"
+    if lang == "uk":
+        invite_btn = "🎁 Запросити друга (+1 перевірка)" if gender == "male" else "🎁 Запросити подругу (+1 перевірка)"
+    else:
+        invite_btn = "🎁 Пригласить друга (+1 проверка)" if gender == "male" else "🎁 Пригласить подругу (+1 проверка)"
     menu_btn = t("btn_back", lang)
 
     keyboard = [

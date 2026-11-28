@@ -133,12 +133,15 @@ async def generate_and_show_arcana(message_obj: Message, user_id: int, birth_dat
 
     try:
         if not is_cached:
+            db_u = await UserRepository.get_user(user_id)
+            u_gender = db_u.gender if db_u else None
             portrait = await llm_service.generate_arcana_portrait(
                 birth_date=birth_date,
                 base_arcana_name=f"{base_num}. {base_name}",
                 soul_arcana_name=f"{soul_num}. {soul_name}",
                 user_id=user_id,
-                lang=lang
+                lang=lang,
+                gender=u_gender
             )
             await UserRepository.save_arcana_portrait(user_id, birth_date, portrait)
             await UserRepository.record_event(user_id, "arcana_completed", f"{base_num}:{soul_num}")
@@ -250,12 +253,14 @@ async def show_unlocked_love_scenario(callback: CallbackQuery, bot: Bot):
 
     try:
         if not is_cached:
+            u_gender = db_user.gender if db_user else None
             deep_text = await llm_service.generate_arcana_deep_love(
                 birth_date=db_user.birth_date,
                 base_arcana_name=f"{base_num}. {base_name}",
                 soul_arcana_name=f"{soul_num}. {soul_name}",
                 user_id=user_id,
-                lang=lang
+                lang=lang,
+                gender=u_gender
             )
             await UserRepository.save_arcana_love(user_id, db_user.birth_date, deep_text)
 

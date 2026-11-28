@@ -14,7 +14,14 @@ from aiogram.fsm.context import FSMContext
 from aiogram.exceptions import TelegramBadRequest
 
 from database.repository import UserRepository
-from keyboards.menu import get_main_reply_keyboard, get_profile_keyboard, get_main_menu_keyboard
+from keyboards.menu import (
+    get_main_reply_keyboard,
+    get_profile_keyboard,
+    get_main_menu_keyboard,
+    get_onboarding_lang_keyboard,
+    get_onboarding_gender_keyboard,
+    get_change_gender_keyboard
+)
 from locales import t
 
 logger = logging.getLogger("handlers.start")
@@ -76,13 +83,123 @@ async def handle_start(message: Message, bot: Bot, state: FSMContext, command: C
         except Exception:
             pass
 
-    welcome_text = t("welcome", lang)
+    # 1. Онбординг: для нових користувачів спочатку показуємо вибір мови
+    if is_new:
+        lang_prompt = (
+            "🕯 <b>Вітаю у Velara.</b>\n\n"
+            "Обери зручну мову спілкування:\n"
+            "Выберите удобный язык общения:"
+        )
+        await message.answer(
+            text=lang_prompt,
+            reply_markup=get_onboarding_lang_keyboard(),
+            parse_mode="HTML"
+        )
+        return
+
+    # 2. Якщо користувач уже в базі, але стать ще не обрана — показуємо вибір статі
+    if db_user.gender is None:
+        gender_prompt = "🕯 <b>Як до тебе звертатися?</b>" if lang == "uk" else "🕯 <b>Как к тебе обращаться?</b>"
+        await message.answer(
+            text=gender_prompt,
+            reply_markup=get_onboarding_gender_keyboard(lang),
+            parse_mode="HTML"
+        )
+        return
+
+    # 3. Повторний запуск (мова і стать вже заповнені) — відкриваємо головне меню
+    welcome_text = t("welcome", lang, gender=db_user.gender)
 
     await message.answer(
         text=welcome_text,
         reply_markup=get_main_reply_keyboard(lang),
         parse_mode="HTML"
     )
+
+
+# --- Обробка кроків онбордингу ---
+@router.callback_query(F.data.startswith("onboarding_lang:"))
+async def handle_onboarding_lang(callback: CallbackQuery):
+    chosen_lang = callback.data.split(":")[1]
+    user_id = callback.from_user.id
+    await UserRepository.update_user_language(user_id, chosen_lang)
+
+    gender_prompt = "🕯 <b>Як до тебе звертатися?</b>" if chosen_lang == "uk" else "🕯 <b>Как к тебе обращаться?</b>"
+    if callback.message:
+        await callback.message.edit_text(
+            text=gender_prompt,
+            reply_markup=get_onboarding_gender_keyboard(chosen_lang),
+            parse_mode="HTML"
+        )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("onboarding_gender:"))
+async def handle_onboarding_gender(callback: CallbackQuery):
+    chosen_gender = callback.data.split(":")[1]
+    user_id = callback.from_user.id
+    await UserRepository.set_user_gender(user_id, chosen_gender)
+
+    lang = await UserRepository.get_user_language(user_id)
+    welcome_text = t("welcome", lang, gender=chosen_gender)
+
+    if callback.message:
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
+
+    await callback.message.answer(
+        text=welcome_text,
+        reply_markup=get_main_reply_keyboard(lang),
+        parse_mode="HTML"
+    )
+    await callback.answer()
+
+
+# --- Зміна статі: /gender або кнопка в профілі ---
+@router.message(Command("gender"))
+async def handle_gender_command(message: Message):
+    """Швидка зміна звернення через команду /gender."""
+    user_id = message.from_user.id
+    lang = await UserRepository.get_user_language(user_id)
+    prompt = "🕯 <b>Як до тебе звертатися?</b>" if lang == "uk" else "🕯 <b>Как к тебе обращаться?</b>"
+    await message.answer(
+        text=prompt,
+        reply_markup=get_change_gender_keyboard(lang),
+        parse_mode="HTML"
+    )
+
+
+@router.callback_query(F.data == "settings_change_gender")
+async def handle_settings_change_gender(callback: CallbackQuery):
+    """Перехід до зміни звернення з особистого кабінету."""
+    user_id = callback.from_user.id
+    lang = await UserRepository.get_user_language(user_id)
+    prompt = "🕯 <b>Як до тебе звертатися?</b>" if lang == "uk" else "🕯 <b>Как к тебе обращаться?</b>"
+    if callback.message:
+        await callback.message.edit_text(
+            text=prompt,
+            reply_markup=get_change_gender_keyboard(lang),
+            parse_mode="HTML"
+        )
+    await callback.answer()
+
+
+@router.callback_query(F.data.startswith("change_gender:"))
+async def handle_change_gender(callback: CallbackQuery, bot: Bot, state: FSMContext):
+    """Збереження обраної статі з налаштувань профілю."""
+    chosen_gender = callback.data.split(":")[1]
+    user_id = callback.from_user.id
+    await UserRepository.set_user_gender(user_id, chosen_gender)
+    lang = await UserRepository.get_user_language(user_id)
+
+    confirm_txt = "✓ Звернення оновлено: Жінка 👩" if chosen_gender == "female" else "✓ Звернення оновлено: Чоловік 👨"
+    if lang == "ru":
+        confirm_txt = "✓ Обращение обновлено: Женщина 👩" if chosen_gender == "female" else "✓ Обращение обновлено: Мужчина 👨"
+
+    await callback.answer(confirm_txt, show_alert=False)
+    await handle_profile(callback, bot, state)
 
 
 # --- Перемикання мови: /lang або кнопка 🌐 UA / RU ---
@@ -123,9 +240,20 @@ async def handle_profile(event: Message or CallbackQuery, bot: Bot, state: FSMCo
     bot_info = await bot.get_me()
     ref_link = f"https://t.me/{bot_info.username}?start=ref_{user_id}"
 
+    gender = db_user.gender
+    if lang == "uk":
+        lang_display = "Українська 🇺🇦"
+        friends_label = "подруг" if gender != "male" else "друзів"
+        gender_display = "Жінка 👩" if gender == "female" else ("Чоловік 👨" if gender == "male" else "Не вказано ✦")
+    else:
+        lang_display = "Русский 🇷🇺"
+        friends_label = "подруг" if gender != "male" else "друзей"
+        gender_display = "Женщина 👩" if gender == "female" else ("Мужчина 👨" if gender == "male" else "Не указано ✦")
+
     text = t(
         "profile_text",
         lang,
+        gender=gender,
         tarot_total=db_user.total_tarot_credits,
         tarot_free=db_user.free_tarot_credits,
         tarot_paid=db_user.paid_tarot_credits,
@@ -133,6 +261,9 @@ async def handle_profile(event: Message or CallbackQuery, bot: Bot, state: FSMCo
         compat_free=db_user.free_compat_credits,
         compat_paid=db_user.paid_compat_credits,
         invited_count=ref_info["invited_count"],
+        friends_label=friends_label,
+        lang_display=lang_display,
+        gender_display=gender_display,
         ref_link=ref_link
     )
 

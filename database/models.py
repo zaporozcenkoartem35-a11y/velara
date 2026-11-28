@@ -20,6 +20,7 @@ class User:
     first_seen: str
     last_seen: str
     lang: str = "uk"
+    gender: Optional[str] = None
 
     @property
     def total_tarot_credits(self) -> int:

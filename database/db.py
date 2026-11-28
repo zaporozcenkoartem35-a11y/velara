@@ -245,6 +245,7 @@ async def init_db() -> None:
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS nudge_sent INTEGER DEFAULT 0;")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS is_blocked INTEGER DEFAULT 0;")
             await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS lang TEXT DEFAULT 'uk';")
+            await conn.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS gender TEXT;")
 
             # 2. Таблиця подій воронки
             await conn.execute("""
@@ -442,6 +443,8 @@ async def init_db() -> None:
                 await conn.execute("ALTER TABLE users ADD COLUMN is_blocked INTEGER DEFAULT 0;")
             if "lang" not in u_cols:
                 await conn.execute("ALTER TABLE users ADD COLUMN lang TEXT DEFAULT 'uk';")
+            if "gender" not in u_cols:
+                await conn.execute("ALTER TABLE users ADD COLUMN gender TEXT;")
 
             # 3. Сумісність (legacy)
             await conn.execute("""

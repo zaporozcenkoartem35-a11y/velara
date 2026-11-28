@@ -75,6 +75,7 @@ async def run_paywall_recovery_cycle(bot: Bot) -> None:
     for u in users:
         uid = u["user_id"]
         u_lang = u.get("lang", "uk") if isinstance(u, dict) else "uk"
+        u_gender = u.get("gender") if isinstance(u, dict) else None
 
         offer_btn_txt = f"⭐ Отримати розклад за {price} Stars" if u_lang == "uk" else f"⭐ Получить расклад за {price} Stars"
         menu_btn_txt = "« До меню" if u_lang == "uk" else "« В меню"
@@ -85,19 +86,24 @@ async def run_paywall_recovery_cycle(bot: Bot) -> None:
             ]
         )
 
-        nudge_text = (
-            "✨ <b>Ти зупинилася за крок до ясності</b>\n\n"
-            "Бачу, що твій розклад або аналіз ситуації залишився незавершеним. "
-            f"Дарую тобі разову знижку: <b>1 повний розклад за {price} ⭐</b> "
-            f"(замість {settings.tarot_price_1} ⭐).\n\n"
-            "Отримай відповідь на свою ситуацію просто зараз без зайвих сумнівів."
-            if u_lang == "uk" else
-            "✨ <b>Ты остановилась в шаге от ясности</b>\n\n"
-            "Вижу, что твой расклад или анализ ситуации остался незавершённым. "
-            f"Дарю тебе разовую скидку: <b>1 полный расклад за {price} ⭐</b> "
-            f"(вместо {settings.tarot_price_1} ⭐).\n\n"
-            "Получи ответ на свою ситуацию прямо сейчас без лишних сомнений."
-        )
+        if u_lang == "uk":
+            stopped_word = "зупинився" if u_gender == "male" else "зупинилася"
+            nudge_text = (
+                f"✨ <b>Ти {stopped_word} за крок до ясності</b>\n\n"
+                "Бачу, що твій розклад або аналіз ситуації залишився незавершеним. "
+                f"Дарую тобі разову знижку: <b>1 повний розклад за {price} ⭐</b> "
+                f"(замість {settings.tarot_price_1} ⭐).\n\n"
+                "Отримай відповідь на свою ситуацію просто зараз без зайвих сумнівів."
+            )
+        else:
+            stopped_word = "остановился" if u_gender == "male" else "остановилась"
+            nudge_text = (
+                f"✨ <b>Ты {stopped_word} в шаге от ясности</b>\n\n"
+                "Вижу, что твой расклад или анализ ситуации остался незавершённым. "
+                f"Дарю тебе разовую скидку: <b>1 полный расклад за {price} ⭐</b> "
+                f"(вместо {settings.tarot_price_1} ⭐).\n\n"
+                "Получи ответ на свою ситуацию прямо сейчас без лишних сомнений."
+            )
 
         try:
             await bot.send_message(

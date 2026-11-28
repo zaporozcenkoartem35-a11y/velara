@@ -94,6 +94,9 @@ COMPATIBILITY_SYSTEM_PROMPTS = {
 }
 
 
+from typing import Optional
+
+
 def build_compatibility_user_prompt(
     user_name: str,
     user_birth: str,
@@ -103,10 +106,30 @@ def build_compatibility_user_prompt(
     partner_arcana_name: str,
     pair_arcana_name: str,
     sphere: str = "romance",
-    lang: str = "uk"
+    lang: str = "uk",
+    gender: Optional[str] = None
 ) -> str:
     curr_lang = lang if lang in ("uk", "ru") else "uk"
     s_meta = SPHERE_DESCRIPTIONS.get(sphere, SPHERE_DESCRIPTIONS["romance"])
+
+    if gender == "male":
+        role_inst = (
+            f"Запит робить {user_name} (ЧОЛОВІК). Партнер — {partner_name}. Звертайся до {user_name} на 'ти' строго у ЧОЛОВІЧОМУ роді. Не плутай ролі: описуй {partner_name} у третій особі, а {user_name} — у другій особі (ти)."
+            if curr_lang == "uk" else
+            f"Запрос делает {user_name} (МУЖЧИНА). Партнёр — {partner_name}. Обращайся к {user_name} на 'ты' строго в МУЖСКОМ роде. Не путай роли: описывай {partner_name} в третьем лице, а {user_name} — во втором лице (ты)."
+        )
+    elif gender == "female":
+        role_inst = (
+            f"Запит робить {user_name} (ЖІНКА). Партнер — {partner_name}. Звертайся до {user_name} на 'ти' строго у ЖІНОЧОМУ роді. Не плутай ролі: описуй {partner_name} у третій особі, а {user_name} — у другій особі (ти)."
+            if curr_lang == "uk" else
+            f"Запрос делает {user_name} (ЖЕНЩИНА). Партнёр — {partner_name}. Обращайся к {user_name} на 'ты' строго в ЖЕНСКОМ роде. Не путай роли: описывай {partner_name} в третьем лице, а {user_name} — во втором лице (ты)."
+        )
+    else:
+        role_inst = (
+            f"Запит робить {user_name}. Партнер — {partner_name}. Звертайся до {user_name} на 'ти' природно (за замовчуванням у жіночому роді). Описуй {partner_name} у третій особі."
+            if curr_lang == "uk" else
+            f"Запрос делает {user_name}. Партнёр — {partner_name}. Обращайся к {user_name} на 'ты' естественно (по умолчанию в женском роде). Описывай {partner_name} в третьем лице."
+        )
 
     if curr_lang == "uk":
         b1, b2, b3 = s_meta["blocks_uk"]
@@ -117,6 +140,7 @@ def build_compatibility_user_prompt(
 2. {partner_name} ({partner_birth}) — Аркан: {partner_arcana_name}
 Аркан взаємодії: {pair_arcana_name}
 
+Вказівка щодо ролей та звернення: {role_inst}
 Фокус розбору: {focus}.
 Обов'язкова структура (теги <b>):
 <b>{b1}</b>
@@ -133,6 +157,7 @@ def build_compatibility_user_prompt(
 2. {partner_name} ({partner_birth}) — Аркан: {partner_arcana_name}
 Аркан взаимодействия: {pair_arcana_name}
 
+Указание по ролям и обращению: {role_inst}
 Фокус разбора: {focus}.
 Обязательная структура (теги <b>):
 <b>{b1}</b>

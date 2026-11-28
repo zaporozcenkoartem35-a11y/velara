@@ -89,29 +89,73 @@ ARCANA_DEEP_LOVE_PROMPTS = {
 }
 
 
-def build_arcana_free_user_prompt(birth_date: str, base_arcana_name: str, soul_arcana_name: str, lang: str = "uk") -> str:
+from typing import Optional
+
+
+def build_arcana_free_user_prompt(birth_date: str, base_arcana_name: str, soul_arcana_name: str, lang: str = "uk", gender: Optional[str] = None) -> str:
     curr_lang = lang if lang in ("uk", "ru") else "uk"
+    if gender == "male":
+        gender_inst = (
+            "Стать: ЧОЛОВІЧА. Звертайся до людини строго у чоловічому роді (ти зробив, помітив, готовий)."
+            if curr_lang == "uk" else
+            "Пол: МУЖСКОЙ. Обращайся к человеку строго в мужском роде (ты сделал, заметил, готов)."
+        )
+    elif gender == "female":
+        gender_inst = (
+            "Стать: ЖІНОЧА. Звертайся до людини строго у жіночому роді (ти зробила, помітила, готова)."
+            if curr_lang == "uk" else
+            "Пол: ЖЕНСКИЙ. Обращайся к человеку строго в женском роде (ты сделала, заметила, готова)."
+        )
+    else:
+        gender_inst = (
+            "Звертайся прямо до людини природно (за замовчуванням у жіночому роді)."
+            if curr_lang == "uk" else
+            "Обращайся напрямую к человеку естественно (по умолчанию в женском роде)."
+        )
+
     if curr_lang == "uk":
         return f"""Дата народження: {birth_date}
 Базовий Аркан (Особистість): {base_arcana_name}
 Аркан душі та стосунків: {soul_arcana_name}
+Вказівка щодо звернення: {gender_inst}
 
 Склади стислий психологічний портрет за структурою: <b>Твоя сила</b>, <b>Твоя пастка</b>, <b>Чесний фокус</b>. Строго 130–180 слів. Нуль слів-підстраховок, нуль кліше з психотерапії."""
     else:
         return f"""Дата рождения: {birth_date}
 Базовый Аркан (Личность): {base_arcana_name}
 Аркан души и отношений: {soul_arcana_name}
+Указание по обращению: {gender_inst}
 
 Составь сжатый психологический портрет по структуре: <b>Твоя сила</b>, <b>Твоя ловушка</b>, <b>Честный фокус</b>. Строго 130–180 слов. Ноль слов-страховок, ноль клише из психотерапии."""
 
 
-def build_arcana_deep_user_prompt(birth_date: str, base_arcana_name: str, soul_arcana_name: str, lang: str = "uk") -> str:
+def build_arcana_deep_user_prompt(birth_date: str, base_arcana_name: str, soul_arcana_name: str, lang: str = "uk", gender: Optional[str] = None) -> str:
     curr_lang = lang if lang in ("uk", "ru") else "uk"
+    if gender == "male":
+        gender_inst = (
+            "Стать: ЧОЛОВІЧА. Звертайся до людини строго у чоловічому роді (ти шукав, намагався, прагнув)."
+            if curr_lang == "uk" else
+            "Пол: МУЖСКОЙ. Обращайся к человеку строго в мужском роде (ты искал, пытался, стремился)."
+        )
+    elif gender == "female":
+        gender_inst = (
+            "Стать: ЖІНОЧА. Звертайся до людини строго у жіночому роді (ти шукала, намагалася, прагнула)."
+            if curr_lang == "uk" else
+            "Пол: ЖЕНСКИЙ. Обращайся к человеку строго в женском роде (ты искала, пыталась, стремилась)."
+        )
+    else:
+        gender_inst = (
+            "Звертайся прямо до людини природно (за замовчуванням у жіночому роді)."
+            if curr_lang == "uk" else
+            "Обращайся напрямую к человеку естественно (по умолчанию в женском роде)."
+        )
+
     if curr_lang == "uk":
         return f"""Глибокий розбір любовного сценарію:
 Дата народження: {birth_date}
 Базовий Аркан: {base_arcana_name}
 Аркан душі: {soul_arcana_name}
+Вказівка щодо звернення: {gender_inst}
 
 Розкрий любовний сценарій за структурою: Кого ти несвідомо притягуєш / Чому повторюється той самий сценарій / Який партнер тобі насправді потрібен. Використовуй теги <b>."""
     else:
@@ -119,5 +163,6 @@ def build_arcana_deep_user_prompt(birth_date: str, base_arcana_name: str, soul_a
 Дата рождения: {birth_date}
 Базовый Аркан: {base_arcana_name}
 Аркан души: {soul_arcana_name}
+Указание по обращению: {gender_inst}
 
 Раскрой любовный сценарий по структуре: Кого ты бессознательно притягиваешь / Почему повторяется тот же сценарий / Какой партнер тебе действительно нужен. Используй теги <b>."""

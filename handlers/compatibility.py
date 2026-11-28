@@ -91,8 +91,9 @@ async def start_compatibility(event: Message or CallbackQuery, state: FSMContext
     # 1. Перевірка балансу
     if not db_user or db_user.total_compat_credits <= 0:
         await UserRepository.record_event(user_id, "paywall_compat_shown")
-        paywall_text = t("paywall_compat", lang, price=settings.compat_price)
-        kb = get_compat_paywall_keyboard(lang)
+        u_gender = db_user.gender if db_user else None
+        paywall_text = t("paywall_compat", lang, gender=u_gender, price=settings.compat_price)
+        kb = get_compat_paywall_keyboard(lang, gender=u_gender)
         if isinstance(event, CallbackQuery):
             if event.message:
                 await event.message.edit_text(text=paywall_text, reply_markup=kb, parse_mode="HTML")
@@ -337,9 +338,10 @@ async def handle_sphere_choice(callback: CallbackQuery, state: FSMContext, bot: 
     db_user = await UserRepository.get_user(user_id)
     if not db_user or db_user.total_compat_credits <= 0:
         await UserRepository.record_event(user_id, "paywall_compat_shown")
-        paywall_text = t("paywall_compat", lang, price=settings.compat_price)
+        u_gender = db_user.gender if db_user else None
+        paywall_text = t("paywall_compat", lang, gender=u_gender, price=settings.compat_price)
         if callback.message:
-            await callback.message.edit_text(text=paywall_text, reply_markup=get_compat_paywall_keyboard(lang), parse_mode="HTML")
+            await callback.message.edit_text(text=paywall_text, reply_markup=get_compat_paywall_keyboard(lang, gender=u_gender), parse_mode="HTML")
         await callback.answer()
         await state.clear()
         return
@@ -384,7 +386,9 @@ async def handle_sphere_choice(callback: CallbackQuery, state: FSMContext, bot: 
         p_arc_name = MAJOR_ARCANA_NAMES.get(p_base_num, {}).get(lang, f"Аркан {p_base_num}")
         pair_arc_name = MAJOR_ARCANA_NAMES.get(pair_num, {}).get(lang, f"Аркан {pair_num}")
 
-        # 3. Виклик LLM із передачею сфери та мови
+        # 3. Виклик LLM із передачею сфери, мови та статі користувача
+        db_u = await UserRepository.get_user(user_id)
+        u_gender = db_u.gender if db_u else None
         analysis = await llm_service.generate_compatibility(
             user_name=u_name,
             user_birth=u_date_str,
@@ -395,7 +399,8 @@ async def handle_sphere_choice(callback: CallbackQuery, state: FSMContext, bot: 
             pair_arcana_name=f"{pair_num}. {pair_arc_name}",
             user_id=user_id,
             sphere=sphere,
-            lang=lang
+            lang=lang,
+            gender=u_gender
         )
 
         # 4. Списуємо 1 кредит після успішної генерації

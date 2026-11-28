@@ -54,7 +54,8 @@ class UserRepository:
                 is_blocked=row.get("is_blocked", 0),
                 first_seen=row.get("first_seen", now),
                 last_seen=now,
-                lang=row.get("lang", "uk")
+                lang=row.get("lang", "uk"),
+                gender=row.get("gender")
             )
             return user, False
         else:
@@ -71,8 +72,8 @@ class UserRepository:
                     user_id, username, first_name, last_name, birth_date,
                     utm_source, referrer_id, free_tarot_credits, paid_tarot_credits,
                     free_compat_credits, paid_compat_credits, nudge_sent, is_blocked,
-                    first_seen, last_seen, lang
-                ) VALUES (?, ?, ?, ?, NULL, ?, ?, 1, 0, 1, 0, 0, 0, ?, ?, 'uk')
+                    first_seen, last_seen, lang, gender
+                ) VALUES (?, ?, ?, ?, NULL, ?, ?, 1, 0, 1, 0, 0, 0, ?, ?, 'uk', NULL)
                 """,
                 user_id, username, first_name, last_name, clean_source, valid_referrer, now, now
             )
@@ -114,7 +115,8 @@ class UserRepository:
                 is_blocked=0,
                 first_seen=now,
                 last_seen=now,
-                lang="uk"
+                lang="uk",
+                gender=None
             )
             return user, True
 
@@ -139,7 +141,8 @@ class UserRepository:
             is_blocked=row.get("is_blocked", 0),
             first_seen=row.get("first_seen", ""),
             last_seen=row.get("last_seen", ""),
-            lang=row.get("lang", "uk")
+            lang=row.get("lang", "uk"),
+            gender=row.get("gender")
         )
 
     @classmethod
@@ -153,6 +156,20 @@ class UserRepository:
         if row and row.get("lang"):
             return str(row["lang"])
         return "uk"
+
+    @classmethod
+    async def set_user_gender(cls, user_id: int, gender: Optional[str]) -> None:
+        """Оновлює стать користувача ('female' або 'male')."""
+        clean_gender = gender.lower() if gender and gender.lower() in ("female", "male") else None
+        await db.execute("UPDATE users SET gender = ? WHERE user_id = ?", clean_gender, user_id)
+
+    @classmethod
+    async def get_user_gender(cls, user_id: int) -> Optional[str]:
+        """Отримує збережену стать користувача ('female', 'male' або None)."""
+        row = await db.fetch_one("SELECT gender FROM users WHERE user_id = ?", user_id)
+        if row and row.get("gender"):
+            return str(row["gender"])
+        return None
 
     @classmethod
     async def update_birth_date(cls, user_id: int, birth_date: str) -> None:
@@ -466,7 +483,7 @@ class UserRepository:
         until_45m = (now - timedelta(minutes=45)).isoformat()
 
         query = """
-            SELECT DISTINCT u.user_id, u.first_name, u.lang
+            SELECT DISTINCT u.user_id, u.first_name, u.lang, u.gender
             FROM users u
             JOIN events e ON e.user_id = u.user_id
             WHERE e.event_name IN ('paywall_tarot_shown', 'paywall_compat_shown')

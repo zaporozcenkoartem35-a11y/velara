@@ -49,8 +49,9 @@ async def start_tarot_flow(event: Message or CallbackQuery, state: FSMContext, b
 
     if not db_user or db_user.total_tarot_credits <= 0:
         await UserRepository.record_event(user_id, "paywall_tarot_shown")
-        paywall_text = t("paywall_tarot", lang)
-        kb = get_tarot_paywall_keyboard(lang)
+        user_gender = db_user.gender if db_user else None
+        paywall_text = t("paywall_tarot", lang, gender=user_gender)
+        kb = get_tarot_paywall_keyboard(lang, gender=user_gender)
         if isinstance(event, CallbackQuery):
             if event.message:
                 await event.message.edit_text(text=paywall_text, reply_markup=kb, parse_mode="HTML")
@@ -167,8 +168,10 @@ async def process_card_pick(callback: CallbackQuery, state: FSMContext, bot: Bot
         drawn_cards = deck.draw_spread(count=3, allow_reversed=True)
         c1, c2, c3 = drawn_cards[0], drawn_cards[1], drawn_cards[2]
 
-        # 3. Викликаємо LLM без води та слопу
-        reading = await llm_service.generate_tarot_reading(situation, drawn_cards, user_id=user_id, lang=lang)
+        # 3. Викликаємо LLM без води та слопу з урахуванням статі користувача
+        db_u = await UserRepository.get_user(user_id)
+        u_gender = db_u.gender if db_u else None
+        reading = await llm_service.generate_tarot_reading(situation, drawn_cards, user_id=user_id, lang=lang, gender=u_gender)
 
         # 4. Списуємо кредит після успішної генерації
         await UserRepository.deduct_tarot_credit(user_id)

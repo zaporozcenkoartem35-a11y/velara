@@ -75,16 +75,62 @@ def get_cancel_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
 def get_profile_keyboard(referral_link: str, lang: str = "uk") -> InlineKeyboardMarkup:
     share_promo = t("share_text", lang)
     share_url = f"https://t.me/share/url?url={referral_link}&text={share_promo}"
+    gender_btn_text = "👤 Змінити стать" if lang == "uk" else "👤 Изменить пол"
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
                 InlineKeyboardButton(text=t("btn_share", lang), url=share_url)
             ],
             [
-                InlineKeyboardButton(text=t("btn_history", lang), callback_data="btn_history")
+                InlineKeyboardButton(text=t("btn_history", lang), callback_data="btn_history"),
+                InlineKeyboardButton(text=gender_btn_text, callback_data="settings_change_gender")
             ],
             [
                 InlineKeyboardButton(text=t("btn_back", lang), callback_data="back_to_menu")
+            ]
+        ]
+    )
+
+
+def get_onboarding_lang_keyboard() -> InlineKeyboardMarkup:
+    """Вибір мови для нового користувача."""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🇺🇦 Українська", callback_data="onboarding_lang:uk"),
+                InlineKeyboardButton(text="🇷🇺 Русский", callback_data="onboarding_lang:ru")
+            ]
+        ]
+    )
+
+
+def get_onboarding_gender_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
+    """Вибір статі під час онбордингу."""
+    f_txt = "👩 Жінка" if lang == "uk" else "👩 Женщина"
+    m_txt = "👨 Чоловік" if lang == "uk" else "👨 Мужчина"
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text=f_txt, callback_data="onboarding_gender:female"),
+                InlineKeyboardButton(text=m_txt, callback_data="onboarding_gender:male")
+            ]
+        ]
+    )
+
+
+def get_change_gender_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
+    """Зміна статі з налаштувань профілю."""
+    f_txt = "👩 Жінка" if lang == "uk" else "👩 Женщина"
+    m_txt = "👨 Чоловік" if lang == "uk" else "👨 Мужчина"
+    back_txt = "« Назад" if lang == "uk" else "« Назад"
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text=f_txt, callback_data="change_gender:female"),
+                InlineKeyboardButton(text=m_txt, callback_data="change_gender:male")
+            ],
+            [
+                InlineKeyboardButton(text=back_txt, callback_data="btn_profile")
             ]
         ]
     )

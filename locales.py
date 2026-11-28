@@ -324,22 +324,24 @@ TEXTS: Dict[str, Dict[str, str]] = {
             "👤 <b>Твій особистий простір</b>\n\n"
             "🌙 <b>Баланс Таро:</b> {tarot_total} (вільних: {tarot_free}, придбаних: {tarot_paid})\n"
             "✨ <b>Баланс сумісності:</b> {compat_total} (вільних: {compat_free}, придбаних: {compat_paid})\n"
-            "👥 <b>Запрошено подруг:</b> {invited_count}\n"
-            "🌐 <b>Мова:</b> Українська 🇺🇦\n\n"
+            "👥 <b>Запрошено {friends_label}:</b> {invited_count}\n"
+            "🌐 <b>Мова:</b> {lang_display}\n"
+            "👤 <b>Звернення:</b> {gender_display}\n\n"
             "✦ <b>Твоє посилання для запрошення:</b>\n"
             "<code>{ref_link}</code>\n\n"
-            "<i>За кожну подругу, яка вперше приєднається за твоїм посиланням, "
+            "<i>За кожного запрошеного користувача, який приєднається за твоїм посиланням, "
             "ти отримуєш +1 розклад Таро та +1 перевірку сумісності безкоштовно.</i>"
         ),
         "ru": (
             "👤 <b>Твой личный кабинет</b>\n\n"
             "🌙 <b>Баланс Таро:</b> {tarot_total} (свободных: {tarot_free}, купленных: {tarot_paid})\n"
             "✨ <b>Баланс совместимости:</b> {compat_total} (свободных: {compat_free}, купленных: {compat_paid})\n"
-            "👥 <b>Приглашено подруг:</b> {invited_count}\n"
-            "🌐 <b>Язык:</b> Русский 🇷🇺\n\n"
+            "👥 <b>Приглашено {friends_label}:</b> {invited_count}\n"
+            "🌐 <b>Язык:</b> {lang_display}\n"
+            "👤 <b>Обращение:</b> {gender_display}\n\n"
             "✦ <b>Твоя ссылка для приглашения:</b>\n"
             "<code>{ref_link}</code>\n\n"
-            "<i>За каждую подругу, которая впервые присоединится по твоей ссылке, "
+            "<i>За каждого приглашённого пользователя, который присоединится по твоей ссылке, "
             "ты получаешь +1 расклад Таро и +1 проверку совместимости бесплатно.</i>"
         )
     },
@@ -364,11 +366,18 @@ TEXTS: Dict[str, Dict[str, str]] = {
 }
 
 
-def t(key: str, lang: str = "uk", **kwargs) -> str:
-    """Отримує локалізований рядок за ключем."""
+def t(key: str, lang: str = "uk", gender: Optional[str] = None, **kwargs) -> str:
+    """Отримує локалізований рядок за ключем з опціональною підтримкою статі (gender: 'female' / 'male')."""
     curr_lang = lang if lang in ("uk", "ru") else DEFAULT_LANG
     entry = TEXTS.get(key, {})
-    res = entry.get(curr_lang, entry.get(DEFAULT_LANG, key))
+    val = entry.get(curr_lang, entry.get(DEFAULT_LANG, key))
+
+    if isinstance(val, dict):
+        g_key = gender.lower() if gender and str(gender).lower() in ("female", "male") else "female"
+        res = val.get(g_key, val.get("female", str(val)))
+    else:
+        res = val
+
     if kwargs:
         try:
             return res.format(**kwargs)
