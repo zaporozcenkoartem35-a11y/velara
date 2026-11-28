@@ -3,7 +3,7 @@ keyboards/tarot_kb.py
 Інтерактивні клавіатури вибору карт та пейволів із підтримкою локалізації.
 """
 
-from typing import List
+from typing import List, Optional
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from config import settings
 from locales import t
