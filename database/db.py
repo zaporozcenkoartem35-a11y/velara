@@ -329,8 +329,29 @@ async def init_db() -> None:
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_events_name ON events(event_name);")
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_users_utm ON users(utm_source);")
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);")
+            await conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_charge_id ON payments(telegram_payment_charge_id);")
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_user ON readings_history(user_id, id DESC);")
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_llm_usage_created ON llm_usage(created_at);")
+
+            # Міграція: єдиний вітальний безкоштовний кредит на вибір
+            await conn.execute("""
+                UPDATE users 
+                SET free_compat_credits = 0 
+                WHERE free_compat_credits > 0 
+                  AND EXISTS (
+                      SELECT 1 FROM events e 
+                      WHERE e.user_id = users.user_id AND e.event_name = 'tarot_completed'
+                  );
+            """)
+            await conn.execute("""
+                UPDATE users 
+                SET free_tarot_credits = 0 
+                WHERE free_tarot_credits > 0 
+                  AND EXISTS (
+                      SELECT 1 FROM events e 
+                      WHERE e.user_id = users.user_id AND e.event_name = 'compat_completed'
+                  );
+            """)
 
         logger.info("PostgreSQL база даних успішно підключена та мігрована.")
     else:
@@ -494,8 +515,29 @@ async def init_db() -> None:
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_events_name ON events(event_name);")
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_users_utm ON users(utm_source);")
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_payments_user ON payments(user_id);")
+            await conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_charge_id ON payments(telegram_payment_charge_id);")
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_readings_user ON readings_history(user_id, id DESC);")
             await conn.execute("CREATE INDEX IF NOT EXISTS idx_llm_usage_created ON llm_usage(created_at);")
+
+            # Міграція: єдиний вітальний безкоштовний кредит на вибір
+            await conn.execute("""
+                UPDATE users 
+                SET free_compat_credits = 0 
+                WHERE free_compat_credits > 0 
+                  AND EXISTS (
+                      SELECT 1 FROM events e 
+                      WHERE e.user_id = users.user_id AND e.event_name = 'tarot_completed'
+                  );
+            """)
+            await conn.execute("""
+                UPDATE users 
+                SET free_tarot_credits = 0 
+                WHERE free_tarot_credits > 0 
+                  AND EXISTS (
+                      SELECT 1 FROM events e 
+                      WHERE e.user_id = users.user_id AND e.event_name = 'compat_completed'
+                  );
+            """)
 
             await conn.commit()
             logger.info("SQLite база даних успішно ініціалізована та мігрована.")

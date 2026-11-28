@@ -6,6 +6,7 @@ handlers/arcana.py
 """
 
 import re
+import asyncio
 import logging
 from datetime import datetime
 from aiogram import Router, Bot, F
@@ -79,21 +80,23 @@ async def process_birth_date(message: Message, state: FSMContext, bot: Bot):
     user_id = message.from_user.id
     lang = await UserRepository.get_user_language(user_id)
     text = (message.text or "").strip()
-    match = re.search(r"(\d{2})\.(\d{2})\.(\d{4})", text)
+    match = re.search(r"\b(\d{1,2})[./\-](\d{1,2})[./\-](\d{4})\b", text)
     if not match:
         hint = "Будь ласка, введи дату у форматі ДД.ММ.РРРР (наприклад: <code>14.08.1998</code>)." if lang == "uk" else "Пожалуйста, введи дату в формате ДД.ММ.ГГГГ (например: <code>14.08.1998</code>)."
         await message.answer(hint, parse_mode="HTML")
         return
 
-    date_str = match.group(0)
+    d, mo, y = int(match.group(1)), int(match.group(2)), int(match.group(3))
     try:
-        parsed = datetime.strptime(date_str, "%d.%m.%Y")
-        if not (1930 <= parsed.year <= 2025):
+        if not (1920 <= y <= 2025):
             raise ValueError()
+        datetime(year=y, month=mo, day=d)
     except Exception:
         hint = "Вкажи реальну дату народження (наприклад: <code>14.08.1998</code>)." if lang == "uk" else "Укажи реальную дату рождения (например: <code>14.08.1998</code>)."
         await message.answer(hint, parse_mode="HTML")
         return
+
+    date_str = f"{d:02d}.{mo:02d}.{y:04d}"
 
     await UserRepository.update_birth_date(user_id, date_str)
     await state.clear()
@@ -176,12 +179,13 @@ async def generate_and_show_arcana(message_obj: Message, user_id: int, birth_dat
             except Exception:
                 pass
 
-        # Динамічна візуалізація через Pillow
+        # Динамічна візуалізація через Pillow в окремому потоці
         if not settings.DISABLE_IMAGES:
             try:
                 db_u = await UserRepository.get_user(user_id)
                 user_name = (db_u.first_name if db_u and db_u.first_name else None) or (message_obj.from_user.first_name if message_obj.from_user else "Ти")
-                photo_bytes = render_personal_arcana(
+                photo_bytes = await asyncio.to_thread(
+                    render_personal_arcana,
                     name=user_name,
                     birth_date=birth_date,
                     arc_num=base_num,

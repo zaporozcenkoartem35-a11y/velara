@@ -157,22 +157,32 @@ async def handle_refund(message: Message, bot: Bot):
         await message.answer("❌ Помилка: user_id має бути цілим числом.")
         return
 
+    # Знаходимо запис платежу перед поверненням
+    payment = await UserRepository.get_payment_by_charge_id(charge_id)
+
     try:
         res = await bot.refund_star_payment(
             user_id=target_user_id,
             telegram_payment_charge_id=charge_id
         )
         if res:
+            # Анулюємо нараховані платні кредити
+            revocation_result = "платіж не знайдено в базі для списання"
+            if payment:
+                product_type = payment.get("product_type", "")
+                revocation_result = await UserRepository.revoke_payment_credits(target_user_id, product_type)
+
             await UserRepository.record_event(
                 target_user_id,
                 "payment_refunded",
-                f"charge_id:{charge_id}"
+                f"charge_id:{charge_id}:{revocation_result}"
             )
             await message.answer(
                 f"✅ <b>Платіж успішно повернуто!</b>\n\n"
                 f"• User ID: <code>{target_user_id}</code>\n"
                 f"• Charge ID: <code>{charge_id}</code>\n"
-                "Зірки (Stars) повернено на баланс користувача.",
+                f"• Списання послуги: <b>{revocation_result}</b>\n\n"
+                "Зірки (Stars) повернуто на баланс користувача в Telegram.",
                 parse_mode="HTML"
             )
         else:

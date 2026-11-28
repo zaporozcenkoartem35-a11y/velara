@@ -27,6 +27,11 @@ def get_products_catalog() -> dict:
             "description": "Глибокий аналіз стосунків на 3 карти з психологічним розбором",
             "stars": settings.tarot_price_1
         },
+        "tarot_discount": {
+            "title": "1 розклад Таро (акція)",
+            "description": "Спеціальний акційний доступ на 1 повний розклад Таро",
+            "stars": settings.tarot_price_discount
+        },
         "tarot_3": {
             "title": "3 розклади Таро",
             "description": "Пакет із 3 розкладів Таро зі знижкою 15%",
@@ -122,6 +127,13 @@ async def process_successful_payment(message: Message, bot: Bot):
     stars_amount = sp.total_amount
     charge_id = sp.telegram_payment_charge_id
 
+    # Захист від повторного зарахування (idempotency)
+    existing_payment = await UserRepository.get_payment_by_charge_id(charge_id)
+    if existing_payment:
+        logger.warning(f"Платіж з charge_id {charge_id} вже оброблено раніше. Пропускаємо нарахування.")
+        await message.answer("✨ Твій платіж уже успішно зараховано раніше!", parse_mode="HTML")
+        return
+
     # Записуємо платіж у БД
     await UserRepository.record_payment(
         user_id=user_id,
@@ -151,7 +163,7 @@ async def process_successful_payment(message: Message, bot: Bot):
             logger.warning(f"Не вдалося надіслати алерт про оплату адміну {admin_id}: {e}")
 
     # Видаємо придбану послугу відповідно до типу
-    if product_type == "tarot_1":
+    if product_type in ("tarot_1", "tarot_discount"):
         await UserRepository.add_tarot_credits(user_id, 1, is_paid=True)
         kb = InlineKeyboardMarkup(
             inline_keyboard=[

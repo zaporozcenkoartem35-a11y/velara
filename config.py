@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     PRICE_TAROT_3: int = 1
     PRICE_ARCANA_LOVE: int = 1
     PRICE_COMPAT: int = 1
+    PRICE_TAROT_DISCOUNT: int = 25
 
     # Аліаси для зворотної сумісності (якщо передані зі старими назвами)
     TAROT_PRICE_1: Optional[int] = None
@@ -75,6 +76,11 @@ class Settings(BaseSettings):
 
     @property
     def compat_price(self) -> int:
+        # Тимчасово фіксовано на 1 Star для тестування
+        return 1
+
+    @property
+    def tarot_price_discount(self) -> int:
         # Тимчасово фіксовано на 1 Star для тестування
         return 1
 

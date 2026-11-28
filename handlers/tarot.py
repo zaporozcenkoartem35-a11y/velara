@@ -209,10 +209,10 @@ async def process_card_pick(callback: CallbackQuery, state: FSMContext, bot: Bot
             except Exception:
                 pass
 
-        # 6. Відправляємо фото справжніх карт (Pillow)
+        # 6. Відправляємо фото справжніх карт (Pillow в окремому потоці)
         if not settings.DISABLE_IMAGES:
             try:
-                photo_bytes = render_tarot_spread(drawn_cards, lang=lang)
+                photo_bytes = await asyncio.to_thread(render_tarot_spread, drawn_cards, lang=lang)
                 photo_file = BufferedInputFile(photo_bytes, filename="spread.jpg")
                 caption_text = f"✦ {c1_name} • {c2_name} • {c3_name}"
                 await bot.send_photo(chat_id=user_id, photo=photo_file, caption=caption_text)

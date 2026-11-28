@@ -6,6 +6,7 @@ handlers/compatibility.py
 """
 
 import re
+import asyncio
 import logging
 from datetime import datetime
 from aiogram import Router, Bot, F
@@ -39,24 +40,43 @@ class CompatStates(StatesGroup):
     waiting_sphere = State()
 
 
+def extract_dates(text: str) -> list[tuple[str, int, int, int]]:
+    """
+    Знаходить всі дати формату ДД.ММ.РРРР (допускаючи розділювачі ., /, -) у тексті.
+    Перевіряє валідність дня, місяця та діапазону року (1920–2025).
+    Повертає список кортежів: [(date_str, day, month, year), ...].
+    """
+    raw_matches = re.finditer(r"\b(\d{1,2})[./\-](\d{1,2})[./\-](\d{4})\b", text)
+    results = []
+    for m in raw_matches:
+        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if not (1920 <= y <= 2025):
+            raise ValueError(f"Рік має бути в межах 1920–2025 (вказано: {y})")
+        try:
+            datetime(year=y, month=mo, day=d)
+        except ValueError:
+            raise ValueError(f"Некоректний день або місяць: {d:02d}.{mo:02d}.{y:04d}")
+        normalized_str = f"{d:02d}.{mo:02d}.{y:04d}"
+        results.append((normalized_str, d, mo, y))
+    return results
+
+
 def parse_name_and_date(text: str, default_name: str = "Ти") -> tuple[str, str, int, int, int]:
     """
     Витягує ім'я та дату ДД.ММ.РРРР із введеного тексту.
     Повертає (name, date_str, day, month, year) або викликає ValueError.
     """
     clean = text.strip()
-    match = re.search(r"(\d{2})\.(\d{2})\.(\d{4})", clean)
-    if not match:
-        raise ValueError("Дата не знайдена у форматі ДД.ММ.РРРР")
+    dates = extract_dates(clean)
+    if not dates:
+        raise ValueError("Дату не знайдено. Вкажи дату у форматі ДД.ММ.РРРР (наприклад: 15.08.1998)")
 
-    date_str = match.group(0)
-    parsed = datetime.strptime(date_str, "%d.%m.%Y")
-    if not (1930 <= parsed.year <= 2025):
-        raise ValueError("Рік має бути в межах 1930–2025")
-
-    name_candidate = clean.replace(date_str, "").strip(" ,-–")
-    name = name_candidate if len(name_candidate) >= 2 else default_name
-    return name[:30], date_str, parsed.day, parsed.month, parsed.year
+    date_str, day, month, year = dates[0]
+    name_cand = re.sub(r"\b\d{1,2}[./\-]\d{1,2}[./\-]\d{4}\b", "", clean)
+    name_cand = re.sub(r"\b(і|та|и|and)\b", " ", name_cand, flags=re.IGNORECASE)
+    name_cand = re.sub(r"[,/–\-.]+", " ", name_cand).strip()
+    name = name_cand if len(name_cand) >= 2 else default_name
+    return name[:30], date_str, day, month, year
 
 
 # --- Вхід у сценарій сумісності (Reply button або Callback) ---
@@ -167,11 +187,74 @@ async def process_user_data(message: Message, state: FSMContext):
     def_name = message.from_user.first_name or "Ти"
 
     try:
-        name, date_str, day, month, year = parse_name_and_date(text, def_name)
-    except Exception:
-        hint = "Будь ласка, вкажи коректну дату у форматі ДД.ММ.РРРР (наприклад: <code>15.08.1998</code>)." if lang == "uk" else "Пожалуйста, укажи корректную дату в формате ДД.ММ.ГГГГ (например: <code>15.08.1998</code>)."
+        dates = extract_dates(text)
+    except ValueError as ve:
+        err_hint = (
+            f"⚠️ <b>{ve}</b>\nПеревір день, місяць та рік (наприклад: <code>15.08.1998</code>)."
+            if lang == "uk" else
+            f"⚠️ <b>{ve}</b>\nПроверь день, месяц и год (например: <code>15.08.1998</code>)."
+        )
+        await message.answer(err_hint, parse_mode="HTML")
+        return
+
+    if not dates:
+        hint = (
+            "Будь ласка, вкажи дату у форматі ДД.ММ.РРРР (наприклад: <code>15.08.1998</code> або обидві дати: <code>15.08.1998 03.11.1996</code>)."
+            if lang == "uk" else
+            "Пожалуйста, укажи дату в формате ДД.ММ.ГГГГ (например: <code>15.08.1998</code> или обе даты: <code>15.08.1998 03.11.1996</code>)."
+        )
         await message.answer(hint, parse_mode="HTML")
         return
+
+    # Якщо користувач ввів відразу 2 дати (наприклад: 12.05.1998 03.11.1996, або через кому, тире, "та", "и")
+    if len(dates) >= 2:
+        (u_date_str, u_d, u_m, u_y) = dates[0]
+        (p_date_str, p_d, p_m, p_y) = dates[1]
+
+        # Очищаємо текст від дат і шукаємо імена
+        clean_text = text
+        for d_str, _, _, _ in dates[:2]:
+            clean_text = re.sub(r"\b" + re.escape(d_str) + r"\b", " ", clean_text)
+        clean_text = re.sub(r"\b\d{1,2}[./\-]\d{1,2}[./\-]\d{4}\b", " ", clean_text)
+
+        parts = re.split(r"\s+(?:і|та|и|and)\s+|[,;/\n–\-]+", clean_text)
+        parts = [p.strip() for p in parts if len(p.strip()) >= 2]
+
+        u_name = parts[0][:30] if len(parts) >= 1 else def_name
+        p_name = parts[1][:30] if len(parts) >= 2 else ("Партнер" if lang == "uk" else "Партнёр")
+
+        await UserRepository.update_birth_date(user_id, u_date_str)
+        await state.update_data(
+            user_name=u_name,
+            user_birth=u_date_str,
+            user_day=u_d,
+            user_month=u_m,
+            user_year=u_y,
+            partner_name=p_name,
+            partner_birth=p_date_str,
+            partner_day=p_d,
+            partner_month=p_m,
+            partner_year=p_y,
+            lang=lang
+        )
+        await state.set_state(CompatStates.waiting_sphere)
+
+        choose_sphere_text = (
+            f"✓ <b>{u_name} ({u_date_str})</b> + <b>{p_name} ({p_date_str})</b>\n\n"
+            + t("compat_choose_focus", lang)
+        )
+        await message.answer(
+            text=choose_sphere_text,
+            reply_markup=get_compat_spheres_keyboard(lang),
+            parse_mode="HTML"
+        )
+        return
+
+    # Якщо користувач ввів 1 дату
+    (date_str, day, month, year) = dates[0]
+    name_cand = re.sub(r"\b\d{1,2}[./\-]\d{1,2}[./\-]\d{4}\b", "", text)
+    name_cand = re.sub(r"[,/–\-.]+", " ", name_cand).strip()
+    name = name_cand if len(name_cand) >= 2 else def_name
 
     await UserRepository.update_birth_date(user_id, date_str)
     await state.update_data(
@@ -197,13 +280,32 @@ async def process_partner_data(message: Message, state: FSMContext):
     user_id = message.from_user.id
     lang = await UserRepository.get_user_language(user_id)
     text = (message.text or "").strip()
+    def_p_name = "Партнер" if lang == "uk" else "Партнёр"
 
     try:
-        p_name, p_date_str, p_day, p_month, p_year = parse_name_and_date(text, "Партнер")
-    except Exception:
-        hint = "Вкажи дату партнера у форматі ДД.ММ.РРРР (наприклад: <code>Максим 05.11.1996</code>)." if lang == "uk" else "Укажи дату партнера в формате ДД.ММ.ГГГГ (например: <code>Максим 05.11.1996</code>)."
+        dates = extract_dates(text)
+    except ValueError as ve:
+        err_hint = (
+            f"⚠️ <b>{ve}</b>\nПеревір день, місяць та рік (наприклад: <code>05.11.1996</code>)."
+            if lang == "uk" else
+            f"⚠️ <b>{ve}</b>\nПроверь день, месяц и год (например: <code>05.11.1996</code>)."
+        )
+        await message.answer(err_hint, parse_mode="HTML")
+        return
+
+    if not dates:
+        hint = (
+            "Вкажи дату партнера у форматі ДД.ММ.РРРР (наприклад: <code>Максим 05.11.1996</code> або <code>05/11/1996</code>)."
+            if lang == "uk" else
+            "Укажи дату партнера в формате ДД.ММ.ГГГГ (например: <code>Максим 05.11.1996</code> или <code>05/11/1996</code>)."
+        )
         await message.answer(hint, parse_mode="HTML")
         return
+
+    p_date_str, p_day, p_month, p_year = dates[0]
+    p_name_cand = re.sub(r"\b\d{1,2}[./\-]\d{1,2}[./\-]\d{4}\b", "", text)
+    p_name_cand = re.sub(r"[,/–\-.]+", " ", p_name_cand).strip()
+    p_name = p_name_cand if len(p_name_cand) >= 2 else def_p_name
 
     # Зберігаємо дані партнера та переводимо користувача до вибору сфери
     await state.update_data(
@@ -328,10 +430,11 @@ async def handle_sphere_choice(callback: CallbackQuery, state: FSMContext, bot: 
             except Exception:
                 pass
 
-        # 6. Відправляємо зображення із картою союзу
+        # 6. Відправляємо зображення із картою союзу (Pillow в окремому потоці)
         if not settings.DISABLE_IMAGES:
             try:
-                photo_bytes = render_compatibility(
+                photo_bytes = await asyncio.to_thread(
+                    render_compatibility,
                     name1=u_name,
                     name2=p_name,
                     date1=u_date_str,

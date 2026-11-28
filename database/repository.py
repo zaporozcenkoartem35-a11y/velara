@@ -172,7 +172,11 @@ class UserRepository:
         paid_c = row.get("paid_tarot_credits", 0)
 
         if free_c > 0:
-            await db.execute("UPDATE users SET free_tarot_credits = free_tarot_credits - 1 WHERE user_id = ?", user_id)
+            # Витрачено спільний вітальний безкоштовний кредит — обнуляємо і Таро, і Сумісність
+            await db.execute(
+                "UPDATE users SET free_tarot_credits = 0, free_compat_credits = 0 WHERE user_id = ?",
+                user_id
+            )
             return True
         elif paid_c > 0:
             await db.execute("UPDATE users SET paid_tarot_credits = paid_tarot_credits - 1 WHERE user_id = ?", user_id)
@@ -198,7 +202,11 @@ class UserRepository:
         paid_c = row.get("paid_compat_credits", 0)
 
         if free_c > 0:
-            await db.execute("UPDATE users SET free_compat_credits = free_compat_credits - 1 WHERE user_id = ?", user_id)
+            # Витрачено спільний вітальний безкоштовний кредит — обнуляємо і Сумісність, і Таро
+            await db.execute(
+                "UPDATE users SET free_compat_credits = 0, free_tarot_credits = 0 WHERE user_id = ?",
+                user_id
+            )
             return True
         elif paid_c > 0:
             await db.execute("UPDATE users SET paid_compat_credits = paid_compat_credits - 1 WHERE user_id = ?", user_id)
@@ -209,6 +217,41 @@ class UserRepository:
     async def add_compat_credits(cls, user_id: int, count: int, is_paid: bool = True) -> None:
         column = "paid_compat_credits" if is_paid else "free_compat_credits"
         await db.execute(f"UPDATE users SET {column} = {column} + ? WHERE user_id = ?", count, user_id)
+
+    @classmethod
+    async def get_payment_by_charge_id(cls, charge_id: str) -> Optional[Dict[str, Any]]:
+        """Отримує платіж за його telegram_payment_charge_id."""
+        return await db.fetch_one(
+            "SELECT * FROM payments WHERE telegram_payment_charge_id = ?",
+            charge_id
+        )
+
+    @classmethod
+    async def revoke_payment_credits(cls, user_id: int, product_type: str) -> str:
+        """
+        Анулює надані платні кредити або доступ при поверненні коштів (/refund).
+        Захищено від від'ємного балансу (мінімум 0).
+        """
+        user = await cls.get_user(user_id)
+        if not user:
+            return "користувача не знайдено"
+
+        if product_type in ("tarot_1", "tarot_discount"):
+            new_bal = max(0, (user.paid_tarot_credits or 0) - 1)
+            await db.execute("UPDATE users SET paid_tarot_credits = ? WHERE user_id = ?", new_bal, user_id)
+            return f"-1 платний розклад Таро (новий баланс: {new_bal})"
+        elif product_type == "tarot_3":
+            new_bal = max(0, (user.paid_tarot_credits or 0) - 3)
+            await db.execute("UPDATE users SET paid_tarot_credits = ? WHERE user_id = ?", new_bal, user_id)
+            return f"-3 платні розклади Таро (новий баланс: {new_bal})"
+        elif product_type == "compat_1":
+            new_bal = max(0, (user.paid_compat_credits or 0) - 1)
+            await db.execute("UPDATE users SET paid_compat_credits = ? WHERE user_id = ?", new_bal, user_id)
+            return f"-1 платна перевірка сумісності (новий баланс: {new_bal})"
+        elif product_type == "arcana_love":
+            await db.execute("DELETE FROM arcana_unlocks WHERE user_id = ?", user_id)
+            return "анульовано доступ до любовного сценарію Аркана"
+        return "продукт без кредитів"
 
     @classmethod
     async def record_payment(
@@ -387,8 +430,8 @@ class UserRepository:
         """
         Знаходить користувачів для м'якого дожиму:
         - старт бота від 2 до 24 годин тому;
-        - free_tarot_credits >= 1;
-        - жодного завершеного розкладу Таро;
+        - мають невикористаний безкоштовний кредит (Таро або Сумісність);
+        - жодного завершеного аналізу;
         - nudge_sent = 0 та не заблокували бота.
         """
         now = datetime.utcnow()
@@ -399,15 +442,49 @@ class UserRepository:
             SELECT u.user_id, u.first_name, u.utm_source, u.lang
             FROM users u
             WHERE u.first_seen >= ? AND u.first_seen <= ?
-              AND u.free_tarot_credits >= 1
+              AND (u.free_tarot_credits >= 1 OR u.free_compat_credits >= 1)
               AND (u.nudge_sent IS NULL OR u.nudge_sent = 0)
               AND (u.is_blocked IS NULL OR u.is_blocked = 0)
               AND NOT EXISTS (
-                  SELECT 1 FROM events e WHERE e.user_id = u.user_id AND e.event_name = 'tarot_completed'
+                  SELECT 1 FROM events e WHERE e.user_id = u.user_id AND e.event_name IN ('tarot_completed', 'compat_completed')
               )
             LIMIT 50;
         """
         return await db.fetch_all(query, since_24h, since_2h)
+
+    @classmethod
+    async def get_users_for_paywall_recovery(cls) -> List[Dict[str, Any]]:
+        """
+        Знаходить користувачів для дожиму з кинутих пейволів:
+        - побачили paywall_tarot_shown або paywall_compat_shown від 45 до 90 хвилин тому;
+        - ще не отримували paywall_nudge_sent;
+        - не мають успішних платежів після показу пейволу;
+        - не заблокували бота.
+        """
+        now = datetime.utcnow()
+        since_90m = (now - timedelta(minutes=90)).isoformat()
+        until_45m = (now - timedelta(minutes=45)).isoformat()
+
+        query = """
+            SELECT DISTINCT u.user_id, u.first_name, u.lang
+            FROM users u
+            JOIN events e ON e.user_id = u.user_id
+            WHERE e.event_name IN ('paywall_tarot_shown', 'paywall_compat_shown')
+              AND e.created_at >= ? AND e.created_at <= ?
+              AND (u.is_blocked IS NULL OR u.is_blocked = 0)
+              AND NOT EXISTS (
+                  SELECT 1 FROM events e2 
+                  WHERE e2.user_id = u.user_id 
+                    AND e2.event_name = 'paywall_nudge_sent'
+              )
+              AND NOT EXISTS (
+                  SELECT 1 FROM payments p 
+                  WHERE p.user_id = u.user_id 
+                    AND p.created_at >= e.created_at
+              )
+            LIMIT 50;
+        """
+        return await db.fetch_all(query, since_90m, until_45m)
 
     @classmethod
     async def mark_nudge_sent(cls, user_id: int) -> None:
