@@ -1,3 +1,10 @@
+"""
+handlers/tarot.py
+Повний сценарій 3-карткового розкладу Таро.
+Підтримує постійне нижнє меню, миттєвий state.clear(), мультиязичність (UK / RU),
+швидкий статус-повідомлення (видаляється після відповіді) та реальні карти Райдера–Уейта.
+"""
+
 import re
 import asyncio
 import logging
@@ -7,17 +14,19 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import StatesGroup, State
 from aiogram.enums import ChatAction
 from aiogram.exceptions import TelegramBadRequest
+
 from database.repository import UserRepository
 from services.tarot_deck import deck
 from services.llm import llm_service, LLMServiceError
 from services.image_renderer import render_tarot_spread
 from middlewares.throttling import UserLockManager
-from keyboards.menu import get_cancel_keyboard, get_main_menu_keyboard
+from keyboards.menu import get_cancel_keyboard, get_main_reply_keyboard
 from keyboards.tarot_kb import (
     get_interactive_card_grid,
     get_tarot_paywall_keyboard,
     get_after_tarot_keyboard
 )
+from locales import t
 from config import settings
 
 logger = logging.getLogger("handlers.tarot")
@@ -29,82 +38,72 @@ class TarotStates(StatesGroup):
     selecting_cards = State()
 
 
+# --- Вхід у сценарій Таро (Reply button або Callback) ---
+@router.message(F.text.in_(["🌙 Таро", "🌙 Розклад Таро", "🌙 Расклад Таро"]))
 @router.callback_query(F.data == "btn_tarot")
-async def start_tarot_flow(callback: CallbackQuery, state: FSMContext):
+async def start_tarot_flow(event: Message or CallbackQuery, state: FSMContext, bot: Bot):
     await state.clear()
-    user_id = callback.from_user.id
+    user_id = event.from_user.id
+    lang = await UserRepository.get_user_language(user_id)
     db_user = await UserRepository.get_user(user_id)
 
     if not db_user or db_user.total_tarot_credits <= 0:
-        # Баланс 0 — показуємо пейвол
         await UserRepository.record_event(user_id, "paywall_tarot_shown")
-        paywall_text = (
-            "🌙 <b>Твій вільний розклад уже використано</b>\n\n"
-            "Щоб отримати новий глибокий аналіз ситуації, обери зручний варіант:\n\n"
-            "✦ <b>Підтримати Telegram Stars</b> (миттєве нарахування)\n"
-            "✦ <b>Запросити подругу</b> (+1 повний розклад безкоштовно)"
-        )
-        if callback.message:
-            await callback.message.edit_text(
-                text=paywall_text,
-                reply_markup=get_tarot_paywall_keyboard(),
-                parse_mode="HTML"
-            )
-        await callback.answer()
+        paywall_text = t("paywall_tarot", lang)
+        kb = get_tarot_paywall_keyboard(lang)
+        if isinstance(event, CallbackQuery):
+            if event.message:
+                await event.message.edit_text(text=paywall_text, reply_markup=kb, parse_mode="HTML")
+            await event.answer()
+        else:
+            await event.answer(text=paywall_text, reply_markup=kb, parse_mode="HTML")
         return
 
-    # Баланс є — просимо описати питання
     await state.set_state(TarotStates.waiting_situation)
-    prompt_text = (
-        "🌙 <b>Розклад Таро на стосунки</b>\n\n"
-        "Опиши коротко свою ситуацію або питання (від 5 до 500 символів).\n\n"
-        "<i>Наприклад: «Він раптово став холодним і мовчить три дні після теплої зустрічі. Що відбувається?»</i>"
-    )
+    prompt_text = t("tarot_prompt", lang)
+    kb = get_cancel_keyboard(lang)
 
-    if callback.message:
-        await callback.message.edit_text(
-            text=prompt_text,
-            reply_markup=get_cancel_keyboard(),
-            parse_mode="HTML"
-        )
-    await callback.answer()
+    if isinstance(event, CallbackQuery):
+        if event.message:
+            await event.message.edit_text(text=prompt_text, reply_markup=kb, parse_mode="HTML")
+        await event.answer()
+    else:
+        await event.answer(text=prompt_text, reply_markup=kb, parse_mode="HTML")
 
 
 @router.message(TarotStates.waiting_situation, ~F.text)
 async def process_situation_non_text(message: Message):
-    """Обробка нетекстового вводу (фото, стікери, голосові)."""
-    await message.answer("Напиши, будь ласка, текстом — так я зможу точно розібрати твій запит 🌙")
+    lang = await UserRepository.get_user_language(message.from_user.id)
+    hint = "Напиши, будь ласка, текстом — так я зможу точно розібрати твій запит 🌙" if lang == "uk" else "Напиши, пожалуйста, текстом — так я смогу точно разобрать твой запрос 🌙"
+    await message.answer(hint)
 
 
 @router.message(TarotStates.waiting_situation, F.text)
 async def process_situation(message: Message, state: FSMContext):
+    user_id = message.from_user.id
+    lang = await UserRepository.get_user_language(user_id)
     text = (message.text or "").strip()
 
     if text.startswith("/"):
-        await message.answer("Будь ласка, напиши своє питання звичайним текстом або натисни «Скасувати».")
+        hint = "Будь ласка, напиши своє питання звичайним текстом або натисни «Скасувати»." if lang == "uk" else "Пожалуйста, напиши свой вопрос обычным текстом или нажми «Отмена»."
+        await message.answer(hint)
         return
 
-    # Захист від занадто короткого або гігантського спам-промпту
     if len(text) < 5:
-        await message.answer("Спробуй описати ситуацію трохи детальніше (хоча б від 5 символів).")
+        await message.answer(t("tarot_too_short", lang))
         return
 
     if len(text) > 500:
-        await message.answer("Питання занадто довге. Спробуй сформулювати суть ситуації коротше (до 500 символів).")
+        await message.answer(t("tarot_too_long", lang))
         return
 
-    await state.update_data(situation=text, selected_cards=[])
+    await state.update_data(situation=text, selected_cards=[], lang=lang)
     await state.set_state(TarotStates.selecting_cards)
 
-    grid_text = (
-        "✦ <b>Зосередься на питанні</b>\n\n"
-        "Перед тобою 6 закритих карт із колоди. "
-        "Інтуїтивно обери <b>3 карти</b>, які найбільше відгукуються:"
-    )
-
+    grid_text = t("tarot_choose_cards", lang)
     await message.answer(
         text=grid_text,
-        reply_markup=get_interactive_card_grid([]),
+        reply_markup=get_interactive_card_grid([], lang=lang),
         parse_mode="HTML"
     )
 
@@ -119,6 +118,7 @@ async def process_card_pick(callback: CallbackQuery, state: FSMContext, bot: Bot
     idx = int(parts[1])
     data = await state.get_data()
     selected = list(data.get("selected_cards", []))
+    lang = data.get("lang") or await UserRepository.get_user_language(callback.from_user.id)
 
     if idx in selected:
         await callback.answer()
@@ -130,111 +130,124 @@ async def process_card_pick(callback: CallbackQuery, state: FSMContext, bot: Bot
     if len(selected) < 3:
         if callback.message:
             await callback.message.edit_reply_markup(
-                reply_markup=get_interactive_card_grid(selected)
+                reply_markup=get_interactive_card_grid(selected, lang=lang)
             )
-        await callback.answer(f"✓ Обрано {len(selected)} з 3")
+        await callback.answer(f"✓ Обрано {len(selected)} з 3" if lang == "uk" else f"✓ Выбрано {len(selected)} из 3")
         return
 
-    # Обрано всі 3 карти — запускаємо ритуал
+    # Обрано всі 3 карти — запускаємо розклад
     user_id = callback.from_user.id
-    situation = data.get("situation", "Аналіз стосунків")
+    situation = data.get("situation", "Аналіз ситуації")
 
     if not UserLockManager.acquire(user_id):
-        await callback.answer("Зачекай секунду, розклад уже створюється...", show_alert=True)
+        wait_text = "Зачекай секунду, розклад уже створюється..." if lang == "uk" else "Подожди секунду, расклад уже создается..."
+        await callback.answer(wait_text, show_alert=True)
         return
 
-    await callback.answer("✓ Всі 3 карти обрано! Зчитую розклад...")
+    await callback.answer("✓ Всі 3 карти обрано!" if lang == "uk" else "✓ Все 3 карты выбраны!")
 
-    msg = callback.message
+    status_msg = None
     try:
-        if msg:
-            await msg.edit_text("<i>Тасую колоду та налаштовуюся на твою ситуацію...</i>", parse_mode="HTML")
-            await asyncio.sleep(1.2)
-            await msg.edit_text("<i>Зчитую поєднання карт та приховані мотиви...</i>", parse_mode="HTML")
+        # Видаляємо повідомлення із сіткою закритих карт щоб не засмічувати чат
+        if callback.message:
+            try:
+                await callback.message.delete()
+            except Exception:
+                pass
 
+        # 1. Надсилаємо TYPING і коротке тимчасове статус-повідомлення
         await bot.send_chat_action(chat_id=user_id, action=ChatAction.TYPING)
+        status_msg = await bot.send_message(
+            chat_id=user_id,
+            text=t("status_shuffling", lang),
+            parse_mode="HTML"
+        )
 
-        # Тягнемо 3 карти
+        # 2. Тягнемо 3 карти із колоди Райдера–Уейта
         drawn_cards = deck.draw_spread(count=3, allow_reversed=True)
         c1, c2, c3 = drawn_cards[0], drawn_cards[1], drawn_cards[2]
 
-        # Викликаємо LLM без жодних шаблонних фейкових відповідей
-        reading = await llm_service.generate_tarot_reading(situation, drawn_cards, user_id=user_id)
+        # 3. Викликаємо LLM без води та слопу
+        reading = await llm_service.generate_tarot_reading(situation, drawn_cards, user_id=user_id, lang=lang)
 
-        # Списуємо кредит ТІЛЬКИ після успішної генерації
+        # 4. Списуємо кредит після успішної генерації
         await UserRepository.deduct_tarot_credit(user_id)
         await UserRepository.record_event(user_id, "tarot_completed", f"{c1.id},{c2.id},{c3.id}")
 
+        c1_name = c1.get_name(lang)
+        c2_name = c2.get_name(lang)
+        c3_name = c3.get_name(lang)
+
+        card_title = "🌙 <b>Твій розклад Таро</b>\n\n" if lang == "uk" else "🌙 <b>Твой расклад Таро</b>\n\n"
+        cards_header = "✦ <b>Випали карти:</b>\n" if lang == "uk" else "✦ <b>Выпали карты:</b>\n"
+        c1_pos = " (перевернута)" if c1.is_reversed and lang == "uk" else (" (перевёрнутая)" if c1.is_reversed else "")
+        c2_pos = " (перевернута)" if c2.is_reversed and lang == "uk" else (" (перевёрнутая)" if c2.is_reversed else "")
+        c3_pos = " (перевернута)" if c3.is_reversed and lang == "uk" else (" (перевёрнутая)" if c3.is_reversed else "")
+
         result_header = (
-            "🌙 <b>Твій розклад Таро</b>\n\n"
-            "✦ <b>Випали карти:</b>\n"
-            f"1. <b>{c1.display_name}</b> — <i>{c1.position_title}</i>\n"
-            f"2. <b>{c2.display_name}</b> — <i>{c2.position_title}</i>\n"
-            f"3. <b>{c3.display_name}</b> — <i>{c3.position_title}</i>\n\n"
+            f"{card_title}{cards_header}"
+            f"1. <b>{c1_name}{c1_pos}</b> — <i>{c1.position_title}</i>\n"
+            f"2. <b>{c2_name}{c2_pos}</b> — <i>{c2.position_title}</i>\n"
+            f"3. <b>{c3_name}{c3_pos}</b> — <i>{c3.position_title}</i>\n\n"
             "━━━━━━━━━━━━━━━━━━━\n\n"
         )
         final_text = f"{result_header}{reading}\n\n━━━━━━━━━━━━━━━━━━━"
 
         # Зберігаємо в історію розкладів
-        card1_name = getattr(c1, "name_ua", getattr(c1, "name_ukr", "Карта 1"))
-        card2_name = getattr(c2, "name_ua", getattr(c2, "name_ukr", "Карта 2"))
-        card3_name = getattr(c3, "name_ua", getattr(c3, "name_ukr", "Карта 3"))
         await UserRepository.add_reading_history(
             user_id=user_id,
             reading_type="tarot",
-            title=f"Розклад: {card1_name}, {card2_name}, {card3_name}",
+            title=f"Розклад: {c1_name}, {c2_name}, {c3_name}",
             content=final_text
         )
 
-        # Динамічна візуалізація через Pillow
-        photo_sent = False
+        # 5. Видаляємо статус-повідомлення одразу перед відправкою результату
+        if status_msg:
+            try:
+                await status_msg.delete()
+                status_msg = None
+            except Exception:
+                pass
+
+        # 6. Відправляємо фото справжніх карт (Pillow)
         if not settings.DISABLE_IMAGES:
             try:
-                photo_bytes = render_tarot_spread(drawn_cards)
+                photo_bytes = render_tarot_spread(drawn_cards, lang=lang)
                 photo_file = BufferedInputFile(photo_bytes, filename="spread.jpg")
-                caption = f"✦ Твій розклад: {card1_name} • {card2_name} • {card3_name}"
-                if msg:
-                    try:
-                        await msg.delete()
-                    except Exception:
-                        pass
-                await bot.send_photo(chat_id=user_id, photo=photo_file, caption=caption)
-                photo_sent = True
+                caption_text = f"✦ {c1_name} • {c2_name} • {c3_name}"
+                await bot.send_photo(chat_id=user_id, photo=photo_file, caption=caption_text)
             except Exception as ie:
-                logger.error(f"Помилка генерації або відправки зображення Таро: {ie}", exc_info=True)
+                logger.error(f"Помилка рендеру зображення Таро: {ie}", exc_info=True)
 
+        # 7. Текст тлумачення з інлайн-кнопками після розкладу
         try:
-            if msg and not photo_sent:
-                await msg.edit_text(
-                    text=final_text,
-                    reply_markup=get_after_tarot_keyboard(),
-                    parse_mode="HTML"
-                )
-            else:
-                await bot.send_message(
-                    chat_id=user_id,
-                    text=final_text,
-                    reply_markup=get_after_tarot_keyboard(),
-                    parse_mode="HTML"
-                )
+            await bot.send_message(
+                chat_id=user_id,
+                text=final_text,
+                reply_markup=get_after_tarot_keyboard(lang),
+                parse_mode="HTML"
+            )
         except TelegramBadRequest as te:
-            logger.warning(f"TelegramBadRequest під час відправки Таро: {te}. Фоллбек на простий текст.")
+            logger.warning(f"TelegramBadRequest у таро: {te}. Відправка звичайного тексту.")
             plain_text = re.sub(r"<[^>]+>", "", final_text)
-            if msg and not photo_sent:
-                await msg.edit_text(text=plain_text, reply_markup=get_after_tarot_keyboard(), parse_mode=None)
-            else:
-                await bot.send_message(chat_id=user_id, text=plain_text, reply_markup=get_after_tarot_keyboard(), parse_mode=None)
+            await bot.send_message(
+                chat_id=user_id,
+                text=plain_text,
+                reply_markup=get_after_tarot_keyboard(lang),
+                parse_mode=None
+            )
 
         await state.clear()
+
     except Exception as e:
         logger.error(f"Помилка створення розкладу Таро: {e}", exc_info=True)
-        # Кредит НЕ списується! Сповіщаємо користувача
-        fail_msg = (
-            "<i>Зараз високе навантаження, не вдалося зчитати карти. "
-            "Спробуй ще раз за хвилину — твій розклад збережено.</i>"
-        )
-        if msg:
-            await msg.answer(fail_msg, reply_markup=get_main_menu_keyboard(), parse_mode="HTML")
+        if status_msg:
+            try:
+                await status_msg.delete()
+            except Exception:
+                pass
+        fail_msg = t("llm_overload", lang)
+        await bot.send_message(chat_id=user_id, text=fail_msg, reply_markup=get_main_reply_keyboard(lang), parse_mode="HTML")
         await state.clear()
     finally:
         UserLockManager.release(user_id)

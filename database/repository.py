@@ -53,7 +53,8 @@ class UserRepository:
                 nudge_sent=row.get("nudge_sent", 0),
                 is_blocked=row.get("is_blocked", 0),
                 first_seen=row.get("first_seen", now),
-                last_seen=now
+                last_seen=now,
+                lang=row.get("lang", "uk")
             )
             return user, False
         else:
@@ -70,8 +71,8 @@ class UserRepository:
                     user_id, username, first_name, last_name, birth_date,
                     utm_source, referrer_id, free_tarot_credits, paid_tarot_credits,
                     free_compat_credits, paid_compat_credits, nudge_sent, is_blocked,
-                    first_seen, last_seen
-                ) VALUES (?, ?, ?, ?, NULL, ?, ?, 1, 0, 1, 0, 0, 0, ?, ?)
+                    first_seen, last_seen, lang
+                ) VALUES (?, ?, ?, ?, NULL, ?, ?, 1, 0, 1, 0, 0, 0, ?, ?, 'uk')
                 """,
                 user_id, username, first_name, last_name, clean_source, valid_referrer, now, now
             )
@@ -112,7 +113,8 @@ class UserRepository:
                 nudge_sent=0,
                 is_blocked=0,
                 first_seen=now,
-                last_seen=now
+                last_seen=now,
+                lang="uk"
             )
             return user, True
 
@@ -136,8 +138,21 @@ class UserRepository:
             nudge_sent=row.get("nudge_sent", 0),
             is_blocked=row.get("is_blocked", 0),
             first_seen=row.get("first_seen", ""),
-            last_seen=row.get("last_seen", "")
+            last_seen=row.get("last_seen", ""),
+            lang=row.get("lang", "uk")
         )
+
+    @classmethod
+    async def update_user_language(cls, user_id: int, lang: str) -> None:
+        clean_lang = "ru" if lang == "ru" else "uk"
+        await db.execute("UPDATE users SET lang = ? WHERE user_id = ?", clean_lang, user_id)
+
+    @classmethod
+    async def get_user_language(cls, user_id: int) -> str:
+        row = await db.fetch_one("SELECT lang FROM users WHERE user_id = ?", user_id)
+        if row and row.get("lang"):
+            return str(row["lang"])
+        return "uk"
 
     @classmethod
     async def update_birth_date(cls, user_id: int, birth_date: str) -> None:
@@ -381,7 +396,7 @@ class UserRepository:
         since_2h = (now - timedelta(hours=2)).isoformat()
 
         query = """
-            SELECT u.user_id, u.first_name, u.utm_source
+            SELECT u.user_id, u.first_name, u.utm_source, u.lang
             FROM users u
             WHERE u.first_seen >= ? AND u.first_seen <= ?
               AND u.free_tarot_credits >= 1

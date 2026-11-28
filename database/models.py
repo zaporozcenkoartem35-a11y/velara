@@ -19,6 +19,7 @@ class User:
     is_blocked: int
     first_seen: str
     last_seen: str
+    lang: str = "uk"
 
     @property
     def total_tarot_credits(self) -> int:

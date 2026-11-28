@@ -1,9 +1,15 @@
+"""
+keyboards/tarot_kb.py
+Інтерактивні клавіатури вибору карт та пейволів із підтримкою локалізації.
+"""
+
 from typing import List
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from config import settings
+from locales import t
 
 
-def get_interactive_card_grid(selected_indices: List[int]) -> InlineKeyboardMarkup:
+def get_interactive_card_grid(selected_indices: List[int], lang: str = "uk") -> InlineKeyboardMarkup:
     """
     Сітка з 6 закритих карт [ ✦ ].
     Обрані карти позначаються як ✓.
@@ -22,73 +28,45 @@ def get_interactive_card_grid(selected_indices: List[int]) -> InlineKeyboardMark
             row_buttons.append(InlineKeyboardButton(text=text, callback_data=cb))
         buttons.append(row_buttons)
 
-    buttons.append([InlineKeyboardButton(text="« Скасувати", callback_data="back_to_menu")])
+    cancel_btn = t("btn_cancel", lang)
+    buttons.append([InlineKeyboardButton(text=cancel_btn, callback_data="back_to_menu")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
 
-def get_tarot_paywall_keyboard() -> InlineKeyboardMarkup:
-    """
-    Акуратний пейвол на Таро без тиску.
-    Ціни беруться строго з налаштувань.
-    """
+def get_tarot_paywall_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
+    stars_1 = f"⭐ 1 розклад — {settings.tarot_price_1} Stars" if lang == "uk" else f"⭐ 1 расклад — {settings.tarot_price_1} Stars"
+    stars_3 = f"⭐ 3 розклади — {settings.tarot_price_3} Stars (-15%)" if lang == "uk" else f"⭐ 3 расклада — {settings.tarot_price_3} Stars (-15%)"
+    invite_btn = "🎁 Отримати безкоштовно за подругу" if lang == "uk" else "🎁 Получить бесплатно за подругу"
+    menu_btn = t("btn_back", lang)
+
     keyboard = [
-        [
-            InlineKeyboardButton(
-                text=f"⭐ 1 розклад — {settings.tarot_price_1} Stars",
-                callback_data="buy_stars:tarot_1"
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text=f"⭐ 3 розклади — {settings.tarot_price_3} Stars (-15%)",
-                callback_data="buy_stars:tarot_3"
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text="🎁 Отримати безкоштовно за подругу",
-                callback_data="btn_profile"
-            )
-        ],
-        [
-            InlineKeyboardButton(text="« До меню", callback_data="back_to_menu")
-        ]
+        [InlineKeyboardButton(text=stars_1, callback_data="buy_stars:tarot_1")],
+        [InlineKeyboardButton(text=stars_3, callback_data="buy_stars:tarot_3")],
+        [InlineKeyboardButton(text=invite_btn, callback_data="btn_profile")],
+        [InlineKeyboardButton(text=menu_btn, callback_data="back_to_menu")]
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
-def get_compat_paywall_keyboard() -> InlineKeyboardMarkup:
-    """
-    Пейвол для модуля сумісності після використання 1 безкоштовної спроби.
-    """
+def get_compat_paywall_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
+    stars_btn = f"⭐ Перевірка сумісності — {settings.compat_price} Stars" if lang == "uk" else f"⭐ Проверка совместимости — {settings.compat_price} Stars"
+    invite_btn = "🎁 Запросити подругу (+1 перевірка)" if lang == "uk" else "🎁 Пригласить подругу (+1 проверка)"
+    menu_btn = t("btn_back", lang)
+
     keyboard = [
-        [
-            InlineKeyboardButton(
-                text=f"⭐ Перевірка сумісності — {settings.compat_price} Stars",
-                callback_data="buy_stars:compat_1"
-            )
-        ],
-        [
-            InlineKeyboardButton(
-                text="🎁 Запросити подругу (+1 перевірка)",
-                callback_data="btn_profile"
-            )
-        ],
-        [
-            InlineKeyboardButton(text="« До меню", callback_data="back_to_menu")
-        ]
+        [InlineKeyboardButton(text=stars_btn, callback_data="buy_stars:compat_1")],
+        [InlineKeyboardButton(text=invite_btn, callback_data="btn_profile")],
+        [InlineKeyboardButton(text=menu_btn, callback_data="back_to_menu")]
     ]
     return InlineKeyboardMarkup(inline_keyboard=keyboard)
 
 
-def get_after_tarot_keyboard() -> InlineKeyboardMarkup:
+def get_after_tarot_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
+    more_btn = "🌙 Зробити ще один розклад" if lang == "uk" else "🌙 Сделать еще один расклад"
+    menu_btn = t("btn_back", lang)
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [
-                InlineKeyboardButton(text="🌙 Зробити ще один розклад", callback_data="btn_tarot")
-            ],
-            [
-                InlineKeyboardButton(text="« До головного меню", callback_data="back_to_menu")
-            ]
+            [InlineKeyboardButton(text=more_btn, callback_data="btn_tarot")],
+            [InlineKeyboardButton(text=menu_btn, callback_data="back_to_menu")]
         ]
     )

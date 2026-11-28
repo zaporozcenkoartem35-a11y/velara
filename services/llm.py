@@ -8,11 +8,11 @@ from openai import AsyncOpenAI, APITimeoutError, APIConnectionError, RateLimitEr
 from aiogram import Bot
 from config import settings
 from database.repository import UserRepository
-from prompts.tarot_prompt import TAROT_SYSTEM_PROMPT, build_tarot_user_prompt
-from prompts.compatibility_prompt import COMPATIBILITY_SYSTEM_PROMPT, build_compatibility_user_prompt
+from prompts.tarot_prompt import TAROT_SYSTEM_PROMPTS, build_tarot_user_prompt
+from prompts.compatibility_prompt import COMPATIBILITY_SYSTEM_PROMPTS, build_compatibility_user_prompt
 from prompts.arcana_prompt import (
-    ARCANA_FREE_SYSTEM_PROMPT,
-    ARCANA_DEEP_LOVE_PROMPT,
+    ARCANA_FREE_SYSTEM_PROMPTS,
+    ARCANA_DEEP_LOVE_PROMPTS,
     build_arcana_free_user_prompt,
     build_arcana_deep_user_prompt
 )
@@ -197,17 +197,19 @@ class LLMService:
         raise LLMServiceError(err_text)
 
     # --- 1. Таро ---
-    async def generate_tarot_reading(self, situation: str, cards: List[DrawnCard], user_id: int) -> str:
+    async def generate_tarot_reading(self, situation: str, cards: List[DrawnCard], user_id: int, lang: str = "uk") -> str:
+        curr_lang = lang if lang in ("uk", "ru") else "uk"
         cards_str_list = []
         for i, c in enumerate(cards, start=1):
-            name = getattr(c, "name_ua", getattr(c, "name_ukr", "Карта"))
-            pos = "перевернуте" if c.is_reversed else "пряме"
+            name = c.get_name(curr_lang) if hasattr(c, "get_name") else getattr(c, "name_ua", "Карта")
+            pos = ("перевернуте" if c.is_reversed else "пряме") if curr_lang == "uk" else ("перевёрнутое" if c.is_reversed else "прямое")
             keywords = getattr(c, "keywords", "")
             cards_str_list.append(f"{i}. {name} ({pos} положення) — {keywords}")
         cards_str = "\n".join(cards_str_list)
 
-        user_prompt = build_tarot_user_prompt(situation, cards_str)
-        return await self._call_llm(TAROT_SYSTEM_PROMPT, user_prompt, user_id=user_id, feature="tarot")
+        sys_prompt = TAROT_SYSTEM_PROMPTS.get(curr_lang, TAROT_SYSTEM_PROMPTS["uk"])
+        user_prompt = build_tarot_user_prompt(situation, cards_str, lang=curr_lang)
+        return await self._call_llm(sys_prompt, user_prompt, user_id=user_id, feature="tarot")
 
     # --- 2. Сумісність ---
     async def generate_compatibility(
@@ -219,14 +221,20 @@ class LLMService:
         partner_birth: str,
         partner_arcana_name: str,
         pair_arcana_name: str,
-        user_id: int
+        user_id: int,
+        sphere: str = "romance",
+        lang: str = "uk"
     ) -> str:
+        curr_lang = lang if lang in ("uk", "ru") else "uk"
+        sys_prompt = COMPATIBILITY_SYSTEM_PROMPTS.get(curr_lang, COMPATIBILITY_SYSTEM_PROMPTS["uk"])
         user_prompt = build_compatibility_user_prompt(
             user_name, user_birth, user_arcana_name,
             partner_name, partner_birth, partner_arcana_name,
-            pair_arcana_name
+            pair_arcana_name,
+            sphere=sphere,
+            lang=curr_lang
         )
-        return await self._call_llm(COMPATIBILITY_SYSTEM_PROMPT, user_prompt, user_id=user_id, feature="compatibility")
+        return await self._call_llm(sys_prompt, user_prompt, user_id=user_id, feature="compatibility")
 
     # --- 3. Аркан долі (Базовий портрет) ---
     async def generate_arcana_portrait(
@@ -234,10 +242,13 @@ class LLMService:
         birth_date: str,
         base_arcana_name: str,
         soul_arcana_name: str,
-        user_id: int
+        user_id: int,
+        lang: str = "uk"
     ) -> str:
-        user_prompt = build_arcana_free_user_prompt(birth_date, base_arcana_name, soul_arcana_name)
-        return await self._call_llm(ARCANA_FREE_SYSTEM_PROMPT, user_prompt, user_id=user_id, feature="arcana_portrait")
+        curr_lang = lang if lang in ("uk", "ru") else "uk"
+        sys_prompt = ARCANA_FREE_SYSTEM_PROMPTS.get(curr_lang, ARCANA_FREE_SYSTEM_PROMPTS["uk"])
+        user_prompt = build_arcana_free_user_prompt(birth_date, base_arcana_name, soul_arcana_name, lang=curr_lang)
+        return await self._call_llm(sys_prompt, user_prompt, user_id=user_id, feature="arcana_portrait")
 
     # --- 4. Любовний сценарій Арканів (Платний) ---
     async def generate_arcana_deep_love(
@@ -245,10 +256,13 @@ class LLMService:
         birth_date: str,
         base_arcana_name: str,
         soul_arcana_name: str,
-        user_id: int
+        user_id: int,
+        lang: str = "uk"
     ) -> str:
-        user_prompt = build_arcana_deep_user_prompt(birth_date, base_arcana_name, soul_arcana_name)
-        return await self._call_llm(ARCANA_DEEP_LOVE_PROMPT, user_prompt, user_id=user_id, feature="arcana_deep_love")
+        curr_lang = lang if lang in ("uk", "ru") else "uk"
+        sys_prompt = ARCANA_DEEP_LOVE_PROMPTS.get(curr_lang, ARCANA_DEEP_LOVE_PROMPTS["uk"])
+        user_prompt = build_arcana_deep_user_prompt(birth_date, base_arcana_name, soul_arcana_name, lang=curr_lang)
+        return await self._call_llm(sys_prompt, user_prompt, user_id=user_id, feature="arcana_deep_love")
 
 
 llm_service = LLMService()

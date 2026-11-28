@@ -41,7 +41,7 @@ async def healthcheck(request: web.Request) -> web.Response:
             return web.json_response({
                 "status": "ok",
                 "app": "Velara Bot",
-                "version": "2.5",
+                "version": "3.0",
                 "db": "connected"
             }, status=200)
         else:
@@ -96,7 +96,7 @@ async def main() -> None:
     except Exception as e:
         logger.warning(f"Не вдалося запустити локальний веб-сервер на порту {port}: {e}")
 
-    logger.info("Запуск бота Velara 2.5...")
+    logger.info("Запуск бота Velara 3.0...")
     bot = Bot(
         token=settings.BOT_TOKEN,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML)
@@ -135,12 +135,15 @@ async def main() -> None:
             await bot.send_message(
                 chat_id=admin_id,
                 text=(
-                    f"🕯 <b>Velara Bot v2.5 Production активовано!</b>\n\n"
+                    f"🕯 <b>Velara Bot v3.0 Production активовано!</b>\n\n"
                     f"• Бот: @{bot_info.username}\n"
                     f"• Healthcheck: <code>SELECT 1</code> активний\n"
                     f"• Ретеншн-воркер: активний (перевірка кожні 10 хв)\n"
-                    f"• Кэшування Арканів: активне\n"
-                    f"• Юніт-економіка LLM: активна\n\n"
+                    f"• Мультиязичність (UA/RU): активна\n"
+                    f"• Постійне нижнє меню: активне\n"
+                    f"• 5 сфер сумісності: активні\n"
+                    f"• Колода Райдера–Уейта (78 карт): активна\n"
+                    f"• Швидкі anti-slop промпти: активні\n\n"
                     f"Використовуй <code>/admin</code> для перегляду аналітики."
                 ),
                 parse_mode="HTML"

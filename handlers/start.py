@@ -1,3 +1,9 @@
+"""
+handlers/start.py
+Обробник /start, /menu, /lang, постійного нижнього меню та особистого кабінету (Профіль).
+Підтримує повну мультиязичність (UK / RU).
+"""
+
 import re
 import html
 import logging
@@ -6,8 +12,10 @@ from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKe
 from aiogram.filters import CommandStart, Command, CommandObject
 from aiogram.fsm.context import FSMContext
 from aiogram.exceptions import TelegramBadRequest
+
 from database.repository import UserRepository
-from keyboards.menu import get_main_menu_keyboard, get_profile_keyboard
+from keyboards.menu import get_main_reply_keyboard, get_profile_keyboard, get_main_menu_keyboard
+from locales import t
 
 logger = logging.getLogger("handlers.start")
 router = Router(name="start_router")
@@ -45,89 +53,114 @@ async def handle_start(message: Message, bot: Bot, state: FSMContext, command: C
         referrer_id=referrer_id
     )
 
+    lang = db_user.lang if db_user and hasattr(db_user, "lang") else "uk"
+
     # Якщо користувач новий і прийшов за рефералкою — сповіщаємо запросившого
     if is_new and db_user.referrer_id:
         try:
+            ref_lang = await UserRepository.get_user_language(db_user.referrer_id)
+            ref_notify = (
+                "✨ <b>Твоя подруга приєдналася до Velara!</b>\n\n"
+                "Тобі автоматично нараховано <b>+1 безкоштовний розклад Таро</b> 🌙 "
+                "та <b>+1 перевірку сумісності</b> ✨"
+                if ref_lang == "uk" else
+                "✨ <b>Твоя подруга присоединилась к Velara!</b>\n\n"
+                "Тебе автоматически начислен <b>+1 бесплатный расклад Таро</b> 🌙 "
+                "и <b>+1 проверка совместимости</b> ✨"
+            )
             await bot.send_message(
                 chat_id=db_user.referrer_id,
-                text=(
-                    "✨ <b>Твоя подруга приєдналася до Velara!</b>\n\n"
-                    "Тобі автоматично нараховано <b>+1 безкоштовний розклад Таро</b> 🌙 "
-                    "та <b>+1 перевірку сумісності</b> ✨"
-                ),
+                text=ref_notify,
                 parse_mode="HTML"
             )
         except Exception:
             pass
 
-    welcome_text = (
-        "🕯 <b>Простір Velara</b>\n\n"
-        "Тут немає фальшивих обіцянок чи магічних ілюзій. "
-        "Тільки твереза психологія стосунків, точні Аркани та погляд у суть речей.\n\n"
-        "✦ Тобі нараховано <b>1 безкоштовний розклад Таро</b> та <b>1 аналіз сумісності</b> для знайомства.\n\n"
-        "Обери, з чого почнемо сьогодні:"
-    )
+    welcome_text = t("welcome", lang)
 
     await message.answer(
         text=welcome_text,
-        reply_markup=get_main_menu_keyboard(),
+        reply_markup=get_main_reply_keyboard(lang),
         parse_mode="HTML"
     )
+
+
+# --- Перемикання мови: /lang або кнопка 🌐 UA / RU ---
+@router.message(Command("lang"))
+@router.message(F.text == "🌐 UA / RU")
+async def handle_language_toggle(message: Message, state: FSMContext):
+    await state.clear()
+    user_id = message.from_user.id
+    current_lang = await UserRepository.get_user_language(user_id)
+    new_lang = "ru" if current_lang == "uk" else "uk"
+    await UserRepository.update_user_language(user_id, new_lang)
+
+    switch_text = t("lang_switched", new_lang)
+    await message.answer(
+        text=switch_text,
+        reply_markup=get_main_reply_keyboard(new_lang),
+        parse_mode="HTML"
+    )
+
+
+# --- Профіль: Reply button або Inline ---
+@router.message(F.text.in_(["👤 Профіль", "👤 Профиль"]))
+@router.callback_query(F.data == "btn_profile")
+async def handle_profile(event: Message or CallbackQuery, bot: Bot, state: FSMContext):
+    await state.clear()
+    user = event.from_user
+    user_id = user.id
+    db_user = await UserRepository.get_user(user_id)
+    if not db_user:
+        if isinstance(event, CallbackQuery):
+            await event.answer("Помилка профілю, надішли /start", show_alert=True)
+        else:
+            await event.answer("Помилка профілю, надішли /start")
+        return
+
+    lang = db_user.lang if hasattr(db_user, "lang") else "uk"
+    ref_info = await UserRepository.get_referral_info(user_id)
+    bot_info = await bot.get_me()
+    ref_link = f"https://t.me/{bot_info.username}?start=ref_{user_id}"
+
+    text = t(
+        "profile_text",
+        lang,
+        tarot_total=db_user.total_tarot_credits,
+        tarot_free=db_user.free_tarot_credits,
+        tarot_paid=db_user.paid_tarot_credits,
+        compat_total=db_user.total_compat_credits,
+        compat_free=db_user.free_compat_credits,
+        compat_paid=db_user.paid_compat_credits,
+        invited_count=ref_info["invited_count"],
+        ref_link=ref_link
+    )
+
+    kb = get_profile_keyboard(ref_link, lang)
+
+    if isinstance(event, CallbackQuery):
+        if event.message:
+            await event.message.edit_text(text=text, reply_markup=kb, parse_mode="HTML")
+        await event.answer()
+    else:
+        await event.answer(text=text, reply_markup=kb, parse_mode="HTML")
 
 
 @router.callback_query(F.data == "back_to_menu")
 async def handle_back_to_menu(callback: CallbackQuery, state: FSMContext):
     await state.clear()
-    menu_text = (
-        "🕯 <b>Простір Velara</b>\n\n"
-        "Обери потрібний напрямок:"
-    )
+    user_id = callback.from_user.id
+    lang = await UserRepository.get_user_language(user_id)
+    menu_text = "🕯 <b>Простір Velara</b>\n\nОбери потрібний напрямок у меню нижче 👇" if lang == "uk" else "🕯 <b>Пространство Velara</b>\n\nВыбери нужный раздел в меню ниже 👇"
+
     if callback.message:
         try:
-            await callback.message.edit_text(
-                text=menu_text,
-                reply_markup=get_main_menu_keyboard(),
-                parse_mode="HTML"
-            )
+            await callback.message.delete()
         except Exception:
-            await callback.message.answer(
-                text=menu_text,
-                reply_markup=get_main_menu_keyboard(),
-                parse_mode="HTML"
-            )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "btn_profile")
-async def handle_profile(callback: CallbackQuery, bot: Bot, state: FSMContext):
-    await state.clear()
-    user_id = callback.from_user.id
-    db_user = await UserRepository.get_user(user_id)
-    if not db_user:
-        await callback.answer("Помилка профілю, надішли /start", show_alert=True)
-        return
-
-    ref_info = await UserRepository.get_referral_info(user_id)
-    bot_info = await bot.get_me()
-    ref_link = f"https://t.me/{bot_info.username}?start=ref_{user_id}"
-
-    text = (
-        "👤 <b>Твій особистий простір</b>\n\n"
-        f"🌙 <b>Баланс Таро:</b> {db_user.total_tarot_credits} "
-        f"(вільних: {db_user.free_tarot_credits}, придбаних: {db_user.paid_tarot_credits})\n"
-        f"✨ <b>Баланс сумісності:</b> {db_user.total_compat_credits} "
-        f"(вільних: {db_user.free_compat_credits}, придбаних: {db_user.paid_compat_credits})\n"
-        f"👥 <b>Запрошено подруг:</b> {ref_info['invited_count']}\n\n"
-        "✦ <b>Твоє посилання для запрошення:</b>\n"
-        f"<code>{ref_link}</code>\n\n"
-        "<i>За кожну подругу, яка вперше приєднається за твоїм посиланням, "
-        "ти отримуєш +1 розклад Таро та +1 перевірку сумісності безкоштовно.</i>"
-    )
-
-    if callback.message:
-        await callback.message.edit_text(
-            text=text,
-            reply_markup=get_profile_keyboard(ref_link),
+            pass
+        await callback.message.answer(
+            text=menu_text,
+            reply_markup=get_main_reply_keyboard(lang),
             parse_mode="HTML"
         )
     await callback.answer()
@@ -137,6 +170,7 @@ async def handle_profile(callback: CallbackQuery, bot: Bot, state: FSMContext):
 async def handle_history_list(callback: CallbackQuery, state: FSMContext):
     await state.clear()
     user_id = callback.from_user.id
+    lang = await UserRepository.get_user_language(user_id)
     readings = await UserRepository.get_readings_history(user_id, limit=5)
 
     if not readings:
@@ -145,10 +179,16 @@ async def handle_history_list(callback: CallbackQuery, state: FSMContext):
             "Тут зберігатимуться твої розклади Таро та перевірки сумісності, "
             "щоб ти завжди могла повернутися до них та перечитати інсайти.\n\n"
             "<i>У тебе поки немає збережених розкладів.</i>"
+            if lang == "uk" else
+            "📜 <b>Твоя история раскладов</b>\n\n"
+            "Здесь будут сохраняться твои расклады Таро и проверки совместимости, "
+            "чтобы ты всегда могла вернуться к ним и перечитать инсайты.\n\n"
+            "<i>У тебя пока нет сохраненных раскладов.</i>"
         )
+        back_btn = "« До профілю" if lang == "uk" else "« В профиль"
         kb = InlineKeyboardMarkup(
             inline_keyboard=[
-                [InlineKeyboardButton(text="« До профілю", callback_data="btn_profile")]
+                [InlineKeyboardButton(text=back_btn, callback_data="btn_profile")]
             ]
         )
         if callback.message:
@@ -156,10 +196,7 @@ async def handle_history_list(callback: CallbackQuery, state: FSMContext):
         await callback.answer()
         return
 
-    hist_text = (
-        "📜 <b>Твої останні розклади</b>\n\n"
-        "Натисни на розклад, щоб переглянути його повний текст:"
-    )
+    hist_text = "📜 <b>Твої останні розклади:</b>" if lang == "uk" else "📜 <b>Твои последние расклады:</b>"
     kb_rows = []
     for r in readings:
         icon = "🌙" if r["reading_type"] == "tarot" else "✨"
@@ -169,7 +206,8 @@ async def handle_history_list(callback: CallbackQuery, state: FSMContext):
         kb_rows.append([
             InlineKeyboardButton(text=label, callback_data=f"read_hist:{r['id']}")
         ])
-    kb_rows.append([InlineKeyboardButton(text="« До профілю", callback_data="btn_profile")])
+    back_btn = "« До профілю" if lang == "uk" else "« В профиль"
+    kb_rows.append([InlineKeyboardButton(text=back_btn, callback_data="btn_profile")])
 
     kb = InlineKeyboardMarkup(inline_keyboard=kb_rows)
     if callback.message:
@@ -182,20 +220,23 @@ async def handle_show_history_item(callback: CallbackQuery):
     try:
         reading_id = int(callback.data.split(":", 1)[1])
     except ValueError:
-        await callback.answer("Помилка ідентифікатора", show_alert=True)
+        await callback.answer("Помилка", show_alert=True)
         return
 
     user_id = callback.from_user.id
+    lang = await UserRepository.get_user_language(user_id)
     item = await UserRepository.get_reading_by_id(reading_id, user_id)
     if not item:
-        await callback.answer("Запис не знайдено", show_alert=True)
+        await callback.answer("Запис не знайдено" if lang == "uk" else "Запись не найдена", show_alert=True)
         return
 
     content = item["content"]
+    list_btn = "« До списку розкладів" if lang == "uk" else "« К списку раскладов"
+    menu_btn = t("btn_back", lang)
     kb = InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="« До списку розкладів", callback_data="btn_history")],
-            [InlineKeyboardButton(text="« До меню", callback_data="back_to_menu")]
+            [InlineKeyboardButton(text=list_btn, callback_data="btn_history")],
+            [InlineKeyboardButton(text=menu_btn, callback_data="back_to_menu")]
         ]
     )
 

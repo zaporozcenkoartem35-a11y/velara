@@ -21,20 +21,27 @@ async def run_retention_cycle(bot: Bot) -> None:
         return
 
     logger.info(f"Знайдено {len(users)} користувачів для м'якого дожиму.")
-    kb = InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text="🌙 Зробити розклад Таро", callback_data="btn_tarot")],
-            [InlineKeyboardButton(text="« До меню", callback_data="back_to_menu")]
-        ]
-    )
-    nudge_text = (
-        "🌙 <b>Твій перший безкоштовний розклад усе ще чекає</b>\n\n"
-        "Якщо є ситуація, яка не дає спокою чи потребує ясності — "
-        "можемо розібрати її прямо зараз без зайвої метушні."
-    )
-
     for u in users:
         uid = u["user_id"]
+        u_lang = u.get("lang", "uk") if isinstance(u, dict) else "uk"
+        tarot_btn_txt = "🌙 Зробити розклад Таро" if u_lang == "uk" else "🌙 Сделать расклад Таро"
+        menu_btn_txt = "« До меню" if u_lang == "uk" else "« В меню"
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [InlineKeyboardButton(text=tarot_btn_txt, callback_data="btn_tarot")],
+                [InlineKeyboardButton(text=menu_btn_txt, callback_data="back_to_menu")]
+            ]
+        )
+        nudge_text = (
+            "🌙 <b>Твій перший безкоштовний розклад усе ще чекає</b>\n\n"
+            "Якщо є ситуація, яка не дає спокою чи потребує ясності — "
+            "можемо розібрати її прямо зараз без зайвої метушні."
+            if u_lang == "uk" else
+            "🌙 <b>Твой первый бесплатный расклад все еще ждет</b>\n\n"
+            "Если есть ситуация, которая не дает покоя или требует ясности — "
+            "можем разобрать её прямо сейчас без лишней суеты."
+        )
+
         try:
             await bot.send_message(
                 chat_id=uid,

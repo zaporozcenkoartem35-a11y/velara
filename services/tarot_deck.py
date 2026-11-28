@@ -1,11 +1,13 @@
 """
-Повна база карт Таро (78 карт) з українськими назвами, ключовими значеннями,
+services/tarot_deck.py
+Повна база карт Таро (78 карт) з правильною граматикою (UK / RU),
 підтримкою прямого та перевернутого положення й перевіркою наявності ілюстрацій.
 """
 import os
 import random
 from dataclasses import dataclass
 from typing import List, Optional
+from locales import get_card_name
 
 
 @dataclass
@@ -18,9 +20,16 @@ class DrawnCard:
     keywords: str
     image_path: Optional[str] = None
 
+    def get_name(self, lang: str = "uk") -> str:
+        return get_card_name(self.id, lang)
+
     @property
     def name_ukr(self) -> str:
-        return self.name_ua
+        return self.get_name("uk")
+
+    @property
+    def name_ru(self) -> str:
+        return self.get_name("ru")
 
     @property
     def meaning_upright(self) -> str:
@@ -30,10 +39,12 @@ class DrawnCard:
     def meaning_reversed(self) -> str:
         return self.keywords
 
-    @property
-    def display_name(self) -> str:
-        state = " (перевернута)" if self.is_reversed else ""
-        return f"{self.name_ua}{state}"
+    def display_name(self, lang: str = "uk") -> str:
+        name = self.get_name(lang)
+        if self.is_reversed:
+            rev_label = " (перевернута)" if lang == "uk" else " (перевёрнутая)"
+            return f"{name}{rev_label}"
+        return name
 
 
 # 22 Старших Аркани
@@ -99,7 +110,7 @@ class TarotDeck:
         for cid, name, up, rev in MAJOR_CARDS:
             self.all_cards.append({
                 "id": cid,
-                "name_ua": name,
+                "name_ua": get_card_name(cid, "uk"),
                 "suit": "Старший Аркан",
                 "upright": up,
                 "reversed": rev
@@ -109,27 +120,20 @@ class TarotDeck:
         for s_ua, s_code, _ in SUITS:
             for r_ua, r_code, up, rev in MINOR_RANKS:
                 cid = f"{s_code}_{r_code}"
-                name = f"{r_ua} {s_ua}"
                 self.all_cards.append({
                     "id": cid,
-                    "name_ua": name,
+                    "name_ua": get_card_name(cid, "uk"),
                     "suit": s_ua,
                     "upright": up,
                     "reversed": rev
                 })
 
     def draw_spread(self, count: int = 3, allow_reversed: bool = True) -> List[DrawnCard]:
-        """
-        Тягне 3 унікальні карти з колоди з позиціями:
-        1 — Суть / основа ситуації
-        2 — Приховане / внутрішній мотив
-        3 — Вектор / до чого все йде
-        """
         chosen_raw = random.sample(self.all_cards, count)
         positions = [
-            "Основа ситуації (те, що відбувається зараз)",
-            "Прихований мотив (те, про що він мовчить або що приховано)",
-            "Вектор розвитку (куди веде ситуація і яка порада)"
+            "1. Суть ситуації",
+            "2. Приховане та мотиви",
+            "3. Що робити далі"
         ]
 
         result = []
@@ -137,7 +141,6 @@ class TarotDeck:
             is_reversed = random.random() < 0.28 if allow_reversed else False
             keywords = raw["reversed"] if is_reversed else raw["upright"]
 
-            # Перевіряємо локальний файл зображення
             img_candidate = os.path.join(self.assets_dir, f"{raw['id']}.jpg")
             img_path = img_candidate if os.path.isfile(img_candidate) else None
 
