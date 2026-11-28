@@ -30,21 +30,35 @@ class UserRepository:
 
         if row:
             # Оновлюємо активність та профіль
-            await db.execute(
-                """
-                UPDATE users 
-                SET last_seen = ?, username = ?, first_name = ?, last_name = ?
-                WHERE user_id = ?
-                """,
-                now, username, first_name, last_name, user_id
-            )
+            existing_utm = row.get("utm_source") or "direct"
+            if existing_utm in ("direct", "") and clean_source != "direct":
+                await db.execute(
+                    """
+                    UPDATE users 
+                    SET last_seen = ?, username = ?, first_name = ?, last_name = ?, utm_source = ?
+                    WHERE user_id = ?
+                    """,
+                    now, username, first_name, last_name, clean_source, user_id
+                )
+                final_utm = clean_source
+            else:
+                await db.execute(
+                    """
+                    UPDATE users 
+                    SET last_seen = ?, username = ?, first_name = ?, last_name = ?
+                    WHERE user_id = ?
+                    """,
+                    now, username, first_name, last_name, user_id
+                )
+                final_utm = existing_utm
+
             user = User(
                 user_id=row["user_id"],
                 username=username,
                 first_name=first_name,
                 last_name=last_name,
                 birth_date=row.get("birth_date"),
-                utm_source=row.get("utm_source", "direct"),
+                utm_source=final_utm,
                 referrer_id=row.get("referrer_id"),
                 free_tarot_credits=row.get("free_tarot_credits", 1),
                 paid_tarot_credits=row.get("paid_tarot_credits", 0),
@@ -585,19 +599,27 @@ class UserRepository:
         """Воронка конверсії за UTM-джерелами."""
         query = """
             SELECT 
-                u.utm_source,
+                COALESCE(u.utm_source, 'direct') as utm_source,
                 COUNT(DISTINCT u.user_id) as total_starts,
-                COUNT(DISTINCT CASE WHEN e_tarot.id IS NOT NULL THEN u.user_id END) as tarot_completed,
-                COUNT(DISTINCT CASE WHEN e_paywall.id IS NOT NULL THEN u.user_id END) as saw_paywall,
-                COUNT(DISTINCT CASE WHEN e_click.id IS NOT NULL THEN u.user_id END) as clicked_pay,
-                COUNT(DISTINCT p.id) as payments_count,
-                COALESCE(SUM(p.stars_amount), 0) as total_stars
+                COUNT(DISTINCT CASE WHEN e.event_name = 'tarot_completed' THEN u.user_id END) as tarot_completed,
+                COUNT(DISTINCT CASE WHEN e.event_name LIKE 'paywall%' THEN u.user_id END) as saw_paywall,
+                COUNT(DISTINCT CASE WHEN e.event_name = 'clicked_pay' THEN u.user_id END) as clicked_pay,
+                COALESCE(MAX(pay_agg.paying_users), 0) as paying_users,
+                COALESCE(MAX(pay_agg.payments_count), 0) as payments_count,
+                COALESCE(MAX(pay_agg.total_stars), 0) as total_stars
             FROM users u
-            LEFT JOIN events e_tarot ON u.user_id = e_tarot.user_id AND e_tarot.event_name = 'tarot_completed'
-            LEFT JOIN events e_paywall ON u.user_id = e_paywall.user_id AND e_paywall.event_name LIKE 'paywall%'
-            LEFT JOIN events e_click ON u.user_id = e_click.user_id AND e_click.event_name = 'clicked_pay'
-            LEFT JOIN payments p ON u.user_id = p.user_id
-            GROUP BY u.utm_source
+            LEFT JOIN events e ON u.user_id = e.user_id
+            LEFT JOIN (
+                SELECT 
+                    COALESCE(u2.utm_source, 'direct') as utm_source,
+                    COUNT(DISTINCT p.user_id) as paying_users,
+                    COUNT(p.id) as payments_count,
+                    COALESCE(SUM(p.stars_amount), 0) as total_stars
+                FROM payments p
+                JOIN users u2 ON p.user_id = u2.user_id
+                GROUP BY COALESCE(u2.utm_source, 'direct')
+            ) pay_agg ON COALESCE(u.utm_source, 'direct') = pay_agg.utm_source
+            GROUP BY COALESCE(u.utm_source, 'direct')
             ORDER BY total_starts DESC;
         """
         return await db.fetch_all(query)

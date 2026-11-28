@@ -83,17 +83,19 @@ async def handle_admin_dashboard(message: Message):
 
     utm_lines = []
     for item in utm_data:
-        src = item["utm_source"]
-        starts = item["total_starts"]
-        t_done = item["tarot_completed"]
-        c_pay = item["clicked_pay"]
-        p_cnt = item["payments_count"]
-        p_stars = item["total_stars"]
+        src = item.get("utm_source") or "direct"
+        starts = item.get("total_starts", 0)
+        paying = item.get("paying_users", 0)
+        t_done = item.get("tarot_completed", 0)
+        c_pay = item.get("clicked_pay", 0)
+        p_cnt = item.get("payments_count", 0)
+        p_stars = item.get("total_stars", 0)
 
-        cr = round(p_cnt / starts * 100, 1) if starts > 0 else 0
+        cr = round(paying / starts * 100, 1) if starts > 0 else 0
         utm_lines.append(
             f"• <code>{html.escape(src)}</code>:\n"
-            f"   Старт: <b>{starts}</b> ➔ Розклад: <b>{t_done}</b> ➔ Клік на оплату: <b>{c_pay}</b> ➔ Оплат: <b>{p_cnt}</b> ({p_stars} ⭐) [CR: <b>{cr}%</b>]"
+            f"   👥 Нових користувачів: <b>{starts}</b> | 💳 Оплатили: <b>{paying}</b> ({p_stars} ⭐) [CR: <b>{cr}%</b>]\n"
+            f"   <i>(Воронка: Розклад: {t_done} ➔ Клік на оплату: {c_pay} ➔ Транзакцій: {p_cnt})</i>"
         )
 
     if not utm_lines:

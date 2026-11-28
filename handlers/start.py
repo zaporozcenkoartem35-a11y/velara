@@ -39,6 +39,10 @@ async def handle_start(message: Message, bot: Bot, state: FSMContext, command: C
     payload = ""
     if command and command.args:
         payload = command.args.strip()
+    elif message.text:
+        parts = message.text.strip().split(maxsplit=1)
+        if len(parts) > 1 and parts[0].startswith("/start"):
+            payload = parts[1].strip()
 
     referrer_id = None
     utm_source = "direct"
@@ -49,7 +53,8 @@ async def handle_start(message: Message, bot: Bot, state: FSMContext, command: C
             referrer_id = int(raw_ref)
             utm_source = "referral"
     elif payload:
-        utm_source = payload
+        # Будь-який deep-link параметр без префіксу ref_ (наприклад, ukrogoroskop)
+        utm_source = payload.strip()
 
     db_user, is_new = await UserRepository.get_or_create_user(
         user_id=user.id,
