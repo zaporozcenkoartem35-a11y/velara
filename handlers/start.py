@@ -106,10 +106,10 @@ async def handle_start(message: Message, bot: Bot, state: FSMContext, command: C
     if db_user.gender is None:
         gender_prompt = (
             "🕯 <b>Вітаю у Velara.</b>\n\n"
-            "Як до тебе звертатися?"
+            "Обери свою стать, щоб відповіді звучали точно для тебе 👇"
             if lang == "uk" else
             "🕯 <b>Добро пожаловать в Velara.</b>\n\n"
-            "Как к тебе обращаться?"
+            "Выбери свой пол, чтобы ответы звучали точно для тебя 👇"
         )
         await message.answer(
             text=gender_prompt,
@@ -138,10 +138,10 @@ async def handle_onboarding_lang(callback: CallbackQuery):
 
     gender_prompt = (
         "🕯 <b>Вітаю у Velara.</b>\n\n"
-        "Як до тебе звертатися?"
+        "Обери свою стать, щоб відповіді звучали точно для тебе 👇"
         if chosen_lang == "uk" else
         "🕯 <b>Добро пожаловать в Velara.</b>\n\n"
-        "Как к тебе обращаться?"
+        "Выбери свой пол, чтобы ответы звучали точно для тебя 👇"
     )
     if callback.message:
         await callback.message.edit_text(
@@ -183,7 +183,7 @@ async def handle_gender_command(message: Message):
     """Швидка зміна звернення через команду /gender."""
     user_id = message.from_user.id
     lang = await UserRepository.get_user_language(user_id)
-    prompt = "🕯 <b>Як до тебе звертатися?</b>" if lang == "uk" else "🕯 <b>Как к тебе обращаться?</b>"
+    prompt = "🕯 <b>Обери свою стать для точних відповідей:</b>" if lang == "uk" else "🕯 <b>Выбери свой пол для точных ответов:</b>"
     await message.answer(
         text=prompt,
         reply_markup=get_change_gender_keyboard(lang),
@@ -196,7 +196,7 @@ async def handle_settings_change_gender(callback: CallbackQuery):
     """Перехід до зміни звернення з особистого кабінету."""
     user_id = callback.from_user.id
     lang = await UserRepository.get_user_language(user_id)
-    prompt = "🕯 <b>Як до тебе звертатися?</b>" if lang == "uk" else "🕯 <b>Как к тебе обращаться?</b>"
+    prompt = "🕯 <b>Обери свою стать для точних відповідей:</b>" if lang == "uk" else "🕯 <b>Выбери свой пол для точных ответов:</b>"
     if callback.message:
         await callback.message.edit_text(
             text=prompt,

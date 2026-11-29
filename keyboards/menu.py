@@ -110,8 +110,8 @@ def get_onboarding_lang_keyboard() -> InlineKeyboardMarkup:
 
 def get_onboarding_gender_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
     """Вибір статі під час онбордингу."""
-    f_txt = "👩 Жінка" if lang == "uk" else "👩 Женщина"
-    m_txt = "👨 Чоловік" if lang == "uk" else "👨 Мужчина"
+    f_txt = "👩 Я жінка" if lang == "uk" else "👩 Я женщина"
+    m_txt = "👨 Я чоловік" if lang == "uk" else "👨 Я мужчина"
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
@@ -124,8 +124,8 @@ def get_onboarding_gender_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
 
 def get_change_gender_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
     """Зміна статі з налаштувань профілю."""
-    f_txt = "👩 Жінка" if lang == "uk" else "👩 Женщина"
-    m_txt = "👨 Чоловік" if lang == "uk" else "👨 Мужчина"
+    f_txt = "👩 Я жінка" if lang == "uk" else "👩 Я женщина"
+    m_txt = "👨 Я чоловік" if lang == "uk" else "👨 Я мужчина"
     back_txt = "« Назад" if lang == "uk" else "« Назад"
     return InlineKeyboardMarkup(
         inline_keyboard=[
