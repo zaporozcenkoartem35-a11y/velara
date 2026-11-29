@@ -32,7 +32,7 @@ class User:
 
     @property
     def has_free_trial(self) -> bool:
-        """Чи доступна ще спільна безкоштовна спроба (Таро або Сумісність)."""
+        """Чи доступна ще спільна безкоштовна спроба (Таро, Сумісність або Аркан)."""
         return (self.free_tarot_credits or 0) > 0 or (self.free_compat_credits or 0) > 0
 
 

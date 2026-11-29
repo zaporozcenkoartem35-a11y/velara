@@ -267,13 +267,13 @@ async def handle_profile(event: Message or CallbackQuery, bot: Bot, state: FSMCo
         lang_display = "Українська 🇺🇦"
         friends_label = "подруг" if gender != "male" else "друзів"
         gender_display = "Жінка 👩" if gender == "female" else ("Чоловік 👨" if gender == "male" else "Не вказано ✦")
-        trial_status = "🎁 <b>Вітальний бонус:</b> Доступна 1 спроба на вибір (Таро або Сумісність)" if db_user.has_free_trial else "🎁 <b>Вітальний бонус:</b> Використано"
+        trial_status = "🎁 <b>Вітальний бонус:</b> Доступна 1 спроба на вибір (Таро, Сумісність або Аркан)" if db_user.has_free_trial else "🎁 <b>Вітальний бонус:</b> Використано"
         balance_status = f"⭐ <b>Придбаний баланс:</b> {db_user.paid_tarot_credits} Таро | {db_user.paid_compat_credits} Сумісність"
     else:
         lang_display = "Русский 🇷🇺"
         friends_label = "подруг" if gender != "male" else "друзей"
         gender_display = "Женщина 👩" if gender == "female" else ("Мужчина 👨" if gender == "male" else "Не указано ✦")
-        trial_status = "🎁 <b>Приветственный бонус:</b> Доступна 1 попытка на выбор (Таро или Совместимость)" if db_user.has_free_trial else "🎁 <b>Приветственный бонус:</b> Использован"
+        trial_status = "🎁 <b>Приветственный бонус:</b> Доступна 1 попытка на выбор (Таро, Совместимость или Аркан)" if db_user.has_free_trial else "🎁 <b>Приветственный бонус:</b> Использован"
         balance_status = f"⭐ <b>Купленный баланс:</b> {db_user.paid_tarot_credits} Таро | {db_user.paid_compat_credits} Совместимость"
 
     text = t(

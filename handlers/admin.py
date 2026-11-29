@@ -53,6 +53,7 @@ async def handle_admin_dashboard(message: Message):
     first_action = metrics.get("first_action_users", 0)
     tarot_done = metrics["tarot_done_users"]
     compat_done = metrics.get("compat_done_users", 0)
+    arcana_done = metrics.get("arcana_done_users", 0)
     paywall = metrics["paywall_users"]
     clicked_pay = metrics["clicked_pay_users"]
     payments = metrics["payments_count"]
@@ -75,6 +76,7 @@ async def handle_admin_dashboard(message: Message):
         f"🎯 <b>1-ша безкоштовна дія:</b> <b>{first_action}</b> ({cr_action}% від старту)\n"
         f"   • Розкладів Таро: <b>{tarot_done}</b>\n"
         f"   • Сумісності: <b>{compat_done}</b>\n"
+        f"   • Арканів долі: <b>{arcana_done}</b>\n"
         f"🚧 <b>Побачили пейвол:</b> <b>{paywall}</b> ({cr_paywall}% від дії)\n"
         f"🎯 <b>Натиснули «Оплатити»:</b> <b>{clicked_pay}</b>\n"
         f"⭐ <b>Оплат Stars:</b> <b>{payments}</b> (Всього: <b>{stars} ⭐</b> | CR: <b>{cr_pay}%</b>)\n"
@@ -94,6 +96,7 @@ async def handle_admin_dashboard(message: Message):
         first_act = item.get("first_action_done", 0)
         t_done = item.get("tarot_completed", 0)
         c_done = item.get("compat_completed", 0)
+        a_done = item.get("arcana_completed", 0)
         c_pay = item.get("clicked_pay", 0)
         p_cnt = item.get("payments_count", 0)
         p_stars = item.get("total_stars", 0)
@@ -102,7 +105,7 @@ async def handle_admin_dashboard(message: Message):
         utm_lines.append(
             f"• <code>{html.escape(src)}</code>:\n"
             f"   👥 Нових: <b>{starts}</b> | 💳 Оплатили: <b>{paying}</b> ({p_stars} ⭐) [CR: <b>{cr}%</b>]\n"
-            f"   <i>(Воронка: Безкоштовна дія: {first_act} [Таро: {t_done}, Сумісність: {c_done}] ➔ Клік на оплату: {c_pay} ➔ Транзакцій: {p_cnt})</i>"
+            f"   <i>(Воронка: Безкоштовна дія: {first_act} [Таро: {t_done}, Сумісність: {c_done}, Аркан: {a_done}] ➔ Клік на оплату: {c_pay} ➔ Транзакцій: {p_cnt})</i>"
         )
 
     if not utm_lines:

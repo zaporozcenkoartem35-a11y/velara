@@ -27,6 +27,7 @@ from services.image_renderer import render_personal_arcana
 from middlewares.throttling import UserLockManager
 from keyboards.menu import get_cancel_keyboard, get_main_reply_keyboard
 from keyboards.payment_kb import get_arcana_upsell_keyboard
+from keyboards.tarot_kb import get_arcana_paywall_keyboard
 from locales import t, MAJOR_ARCANA_NAMES
 from config import settings
 
@@ -39,15 +40,37 @@ class ArcanaStates(StatesGroup):
 
 
 # --- Вхід у сценарій Аркана (Reply button або Callback) ---
-@router.message(F.text.in_(["✦ Мій Аркан", "✦ Мой Аркан", "✦ Аркан долі"]))
+@router.message(F.text.startswith("✦ Мій Аркан") | F.text.startswith("✦ Мой Аркан") | F.text.in_(["✦ Аркан долі"]))
 @router.callback_query(F.data == "btn_my_arcana")
 async def start_my_arcana(event: Message or CallbackQuery, state: FSMContext, bot: Bot):
     await state.clear()
     user_id = event.from_user.id
     lang = await UserRepository.get_user_language(user_id)
     db_user = await UserRepository.get_user(user_id)
+    is_unlocked = await UserRepository.is_arcana_unlocked(user_id)
+    has_free = db_user.has_free_trial if db_user else False
 
-    # Якщо дата вже є в базі — одразу розраховуємо
+    # Перевіримо, чи є вже розрахований і збережений портрет
+    cached = None
+    if db_user and db_user.birth_date:
+        cached = await UserRepository.get_arcana_cache(user_id, db_user.birth_date)
+    has_cached = bool(cached and cached.get("base_portrait"))
+
+    # Якщо немає безкоштовної спроби, не куплено доступ і немає збереженого розрахунку — пейвол
+    if not has_free and not is_unlocked and not has_cached:
+        await UserRepository.record_event(user_id, "paywall_arcana_shown")
+        text = t("paywall_arcana", lang, price=settings.arcana_love_price)
+        u_gender = db_user.gender if db_user else None
+        kb = get_arcana_paywall_keyboard(lang, u_gender)
+        if isinstance(event, CallbackQuery):
+            if event.message:
+                await event.message.edit_text(text=text, reply_markup=kb, parse_mode="HTML")
+            await event.answer()
+        else:
+            await event.answer(text=text, reply_markup=kb, parse_mode="HTML")
+        return
+
+    # Якщо дата вже є в базі — одразу розраховуємо / показуємо
     if db_user and db_user.birth_date:
         msg_obj = event.message if isinstance(event, CallbackQuery) else event
         await generate_and_show_arcana(msg_obj, user_id, db_user.birth_date, bot, lang)
@@ -98,6 +121,22 @@ async def process_birth_date(message: Message, state: FSMContext, bot: Bot):
 
     date_str = f"{d:02d}.{mo:02d}.{y:04d}"
 
+    # Перевірка прав перед генерацією
+    is_unlocked = await UserRepository.is_arcana_unlocked(user_id)
+    db_user = await UserRepository.get_user(user_id)
+    has_free = db_user.has_free_trial if db_user else False
+    cached = await UserRepository.get_arcana_cache(user_id, date_str)
+    has_cached = bool(cached and cached.get("base_portrait"))
+
+    if not has_free and not is_unlocked and not has_cached:
+        await state.clear()
+        await UserRepository.record_event(user_id, "paywall_arcana_shown")
+        paywall_text = t("paywall_arcana", lang, price=settings.arcana_love_price)
+        u_gender = db_user.gender if db_user else None
+        kb = get_arcana_paywall_keyboard(lang, u_gender)
+        await message.answer(text=paywall_text, reply_markup=kb, parse_mode="HTML")
+        return
+
     await UserRepository.update_birth_date(user_id, date_str)
     await state.clear()
 
@@ -147,6 +186,8 @@ async def generate_and_show_arcana(message_obj: Message, user_id: int, birth_dat
             await UserRepository.record_event(user_id, "arcana_completed", f"{base_num}:{soul_num}")
 
         is_unlocked = await UserRepository.is_arcana_unlocked(user_id)
+        if not is_cached and not is_unlocked and db_u and db_u.has_free_trial:
+            await UserRepository.deduct_arcana_credit(user_id)
 
         title_text = "✦ <b>Твій психологічний портрет за Арканами</b>\n\n" if lang == "uk" else "✦ <b>Твой психологический портрет по Арканам</b>\n\n"
         date_lbl = "📅 Дата:" if lang == "uk" else "📅 Дата:"

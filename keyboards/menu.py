@@ -22,6 +22,7 @@ def get_main_reply_keyboard(lang: str = "uk", has_free_trial: bool = False) -> R
     """
     tarot_txt = f"{t('menu_tarot', lang)} 🎁" if has_free_trial else t("menu_tarot", lang)
     compat_txt = f"{t('menu_compat', lang)} 🎁" if has_free_trial else t("menu_compat", lang)
+    arcana_txt = f"{t('menu_arcana', lang)} 🎁" if has_free_trial else t("menu_arcana", lang)
 
     keyboard = [
         [
@@ -29,7 +30,7 @@ def get_main_reply_keyboard(lang: str = "uk", has_free_trial: bool = False) -> R
             KeyboardButton(text=compat_txt)
         ],
         [
-            KeyboardButton(text=t("menu_arcana", lang)),
+            KeyboardButton(text=arcana_txt),
             KeyboardButton(text=t("menu_profile", lang))
         ],
         [

@@ -79,3 +79,20 @@ def get_after_tarot_keyboard(lang: str = "uk") -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text=menu_btn, callback_data="back_to_menu")]
         ]
     )
+
+
+def get_arcana_paywall_keyboard(lang: str = "uk", gender: Optional[str] = None) -> InlineKeyboardMarkup:
+    unit_a = "Star" if settings.arcana_love_price == 1 else "Stars"
+    stars_btn = f"⭐ Розрахувати Аркан — {settings.arcana_love_price} {unit_a}" if lang == "uk" else f"⭐ Рассчитать Аркан — {settings.arcana_love_price} {unit_a}"
+    if lang == "uk":
+        invite_btn = "🎁 Запросити друга (+1 бонус)" if gender == "male" else "🎁 Запросити подругу (+1 бонус)"
+    else:
+        invite_btn = "🎁 Пригласить друга (+1 бонус)" if gender == "male" else "🎁 Пригласить подругу (+1 бонус)"
+    menu_btn = t("btn_back", lang)
+
+    keyboard = [
+        [InlineKeyboardButton(text=stars_btn, callback_data="buy_stars:arcana_love")],
+        [InlineKeyboardButton(text=invite_btn, callback_data="btn_profile")],
+        [InlineKeyboardButton(text=menu_btn, callback_data="back_to_menu")]
+    ]
+    return InlineKeyboardMarkup(inline_keyboard=keyboard)
