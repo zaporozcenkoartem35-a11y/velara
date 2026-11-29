@@ -104,7 +104,13 @@ async def handle_start(message: Message, bot: Bot, state: FSMContext, command: C
 
     # 2. Якщо користувач уже в базі, але стать ще не обрана — показуємо вибір статі
     if db_user.gender is None:
-        gender_prompt = "🕯 <b>Як до тебе звертатися?</b>" if lang == "uk" else "🕯 <b>Как к тебе обращаться?</b>"
+        gender_prompt = (
+            "🕯 <b>Вітаю у Velara.</b>\n\n"
+            "Як до тебе звертатися?"
+            if lang == "uk" else
+            "🕯 <b>Добро пожаловать в Velara.</b>\n\n"
+            "Как к тебе обращаться?"
+        )
         await message.answer(
             text=gender_prompt,
             reply_markup=get_onboarding_gender_keyboard(lang),
@@ -130,7 +136,13 @@ async def handle_onboarding_lang(callback: CallbackQuery):
     user_id = callback.from_user.id
     await UserRepository.update_user_language(user_id, chosen_lang)
 
-    gender_prompt = "🕯 <b>Як до тебе звертатися?</b>" if chosen_lang == "uk" else "🕯 <b>Как к тебе обращаться?</b>"
+    gender_prompt = (
+        "🕯 <b>Вітаю у Velara.</b>\n\n"
+        "Як до тебе звертатися?"
+        if chosen_lang == "uk" else
+        "🕯 <b>Добро пожаловать в Velara.</b>\n\n"
+        "Как к тебе обращаться?"
+    )
     if callback.message:
         await callback.message.edit_text(
             text=gender_prompt,
